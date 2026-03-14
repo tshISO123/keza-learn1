@@ -1,0 +1,8 @@
+{
+  "name": "Keza Learn",
+  "description": "A unified educational ecosystem bridging the gap between Parents, Teachers, Students, and Headmasters with accurate, real-time data synchronization.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ]
+}

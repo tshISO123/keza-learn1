@@ -1,0 +1,38 @@
+﻿generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model DailyStudentSummary {
+  id         String   @id @default(uuid())
+  dateKey    String
+  studentId  String
+  grade      String?
+  mastery    Int
+  skills     Json
+  stats      Json
+  summary    Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([studentId, dateKey])
+  @@index([dateKey])
+  @@index([grade])
+}
+
+model DailyGradeSummary {
+  id         String   @id @default(uuid())
+  dateKey    String
+  grade      String
+  stats      Json
+  summary    Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([grade, dateKey])
+  @@index([dateKey])
+}

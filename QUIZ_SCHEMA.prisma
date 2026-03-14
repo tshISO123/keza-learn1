@@ -1,0 +1,106 @@
+-- Quiz System: Teacher-Generated, Student-Shared, AI-Only Marking
+
+-- Shared Quiz (created once by teacher, used by all students)
+model Quiz {
+  id            String    @id @default(uuid())
+  courseId      String    @index
+  teacherId     String
+  
+  -- Quiz Metadata
+  topic         String
+  grade         String
+  difficulty    String    @default("Medium") -- Easy, Medium, Hard
+  title         String
+  description   String?
+  totalMarks    Int
+  
+  -- Content
+  questions     QuizQuestion[]
+  
+  -- Lifecycle
+  status        String    @default("draft") -- draft, published, archived
+  createdAt     DateTime  @default(now())
+  publishedAt   DateTime?
+  updatedAt     DateTime  @updatedAt
+  
+  -- Relations
+  attempts      QuizAttempt[]
+  
+  @@index([courseId, status])
+  @@index([teacherId])
+}
+
+-- Individual quiz question within a quiz
+model QuizQuestion {
+  id            String    @id @default(uuid())
+  quizId        String    @index
+  quiz          Quiz      @relation(fields: [quizId], onDelete: Cascade)
+  
+  -- Question Data
+  questionIndex Int       -- Position in quiz (0-based)
+  question      String
+  type          String    -- mcq, open
+  options       String[]  -- For MCQ: ["Option A", "Option B", ...]
+  correctAnswer String    -- For MCQ: index or text; for open: expected answer
+  marks         Int       @default(2)
+  explanation   String?   -- Optional explanation after grading
+  
+  createdAt     DateTime  @default(now())
+  
+  @@unique([quizId, questionIndex])
+}
+
+-- Student's attempt at a quiz (quiz submission record)
+model QuizAttempt {
+  id            String    @id @default(uuid())
+  quizId        String    @index
+  quiz          Quiz      @relation(fields: [quizId], onDelete: Cascade)
+  
+  studentId     String    @index
+  courseId      String    @index
+  
+  -- Responses: JSON { "0": "Option A", "1": "Capital of France", ... }
+  answers       Json      -- Record<questionIndex: string, answer: string>
+  
+  -- Grading Results
+  gradeStatus   String    @default("pending") -- pending, graded
+  studentMarks  Int       @default(0)
+  totalMarks    Int
+  score         Float     @default(0.0) -- Percentage 0-100
+  
+  -- Detailed Feedback
+  feedback      String?   -- Overall feedback
+  questionFeedback Json?  -- Array of { index, score, feedback, correct }
+  
+  -- Mastery Update
+  bloomLevel    String?
+  difficultyLevel String?
+  scoreChange   Int       @default(0)
+  
+  -- Metadata
+  submittedAt   DateTime  @default(now())
+  gradedAt      DateTime?
+  
+  @@unique([quizId, studentId])
+  @@index([quizId, gradeStatus])
+}
+
+-- Cached quiz embeddings for similarity search (cost optimization)
+-- If teacher requests similar topic to existing quiz, reuse instead of generate
+model CachedQuiz {
+  id            String    @id @default(uuid())
+  topic         String    @index
+  grade         String    @index
+  difficulty    String    @default("Medium")
+  
+  -- Vector embedding for similarity search
+  embedding     Vector(384)
+  
+  -- The cached questions
+  questions     Json      -- Serialized QuizQuestion[]
+  
+  createdAt     DateTime  @default(now())
+  accessCount   Int       @default(1) -- How many times reused
+  
+  @@index([topic, grade])
+}

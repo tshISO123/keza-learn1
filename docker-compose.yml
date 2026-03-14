@@ -1,0 +1,60 @@
+
+version: '3.8'
+
+services:
+  # The KezaLearn Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: kezalearn-api:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://keza:secure_password@postgres:5432/kezadb?schema=public
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - JWT_SECRET=change_this_secret_in_prod
+      - AT_SECRET=change_this_secret_in_prod
+      - RT_SECRET=change_this_secret_in_prod
+      - API_KEY=${API_KEY} # Passed from host environment
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - keza-network
+    restart: always
+
+  # Managed Database Simulation
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: keza
+      POSTGRES_PASSWORD: secure_password
+      POSTGRES_DB: kezadb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - keza-network
+    restart: always
+
+  # Cache & Queue Service
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - keza-network
+    restart: always
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  keza-network:
+    driver: bridge
