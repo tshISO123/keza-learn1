@@ -160,6 +160,29 @@ export class TutorAgent {
         return "";
     }
 
+    private getSelectedObjectiveSummary(): { id: string; description: string; bloomLevel?: string } | null {
+        const objectives = this.studentContext?.learningObjectives;
+        if (!Array.isArray(objectives) || objectives.length === 0) return null;
+
+        const first = objectives[0] as any;
+        if (first && typeof first === 'object' && first.description) {
+            return {
+                id: first.id || 'unknown',
+                description: first.description,
+                bloomLevel: first.bloomLevel
+            };
+        }
+
+        if (typeof first === 'string') {
+            return {
+                id: 'unknown',
+                description: first
+            };
+        }
+
+        return null;
+    }
+
     public getSessionId() { return this.sessionId; }
 
     private async callAiWithRetry(contents: Content[], retries = 3, initialDelay = 2000): Promise<GenerateContentResponse> {
@@ -167,15 +190,19 @@ export class TutorAgent {
         
         const toolPrompt = this.getToolDescriptions();
         const objectiveContext = this.buildLearningObjectiveContext();
+        const selectedObjective = this.getSelectedObjectiveSummary();
         const topicId = this.studentContext?.topicId || this.studentContext?.topic;
         const objectiveInstruction = objectiveContext
-            ? `\n\n# LEARNING OBJECTIVES (Teacher Blueprint)\n${objectiveContext}\n\n- Teach strictly within these objectives only.\n- Explanations, examples, checks, and questions must stay inside these objectives.\n- If asked something outside these objectives, do NOT teach it; politely redirect the learner to pick one of the listed objectives for this session.`
+            ? `\n\n# LEARNING OBJECTIVES (Teacher Blueprint)\n${objectiveContext}\n\n- Primary rule: stay anchored to the currently selected objective for this session.\n- If the learner asks something related but outside exact scope, you may give a SHORT bridge response (max 2 concise turns), then explicitly connect back to the selected objective.\n- If the learner asks something unrelated, do NOT teach it; politely redirect to the selected objective or ask them to start a new objective session.\n- Do NOT produce mastery/evidence claims from detours or bridge explanations.\n- End each bridge response with a return prompt tied to the selected objective.`
+            : "";
+        const selectedObjectiveInstruction = selectedObjective
+            ? `\n\n# SELECTED OBJECTIVE (Session Lock)\n- Objective ID: ${selectedObjective.id}\n- Objective: ${selectedObjective.description}${selectedObjective.bloomLevel ? `\n- Bloom Level: ${selectedObjective.bloomLevel}` : ''}\n\n- Treat this as the single learning objective for this session.\n- Keep explanations and checks focused on this objective.`
             : "";
         const topicInstruction = topicId
             ? `\n\n# TOPIC ID\n${topicId}\n\n- Use this value as \"topicId\" when submitting evidence.`
             : "";
 
-        const enhancedSystemInstruction = `${this.subjectConfig.systemInstruction}${objectiveInstruction}${topicInstruction}\n\n
+        const enhancedSystemInstruction = `${this.subjectConfig.systemInstruction}${selectedObjectiveInstruction}${objectiveInstruction}${topicInstruction}\n\n
 # PLANNING PROTOCOL
 Before generating a response, you MUST populate the 'subgoals' array in your output.
 1. Break down the user's request into 3-5 logical steps.

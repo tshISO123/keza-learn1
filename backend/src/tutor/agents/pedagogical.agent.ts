@@ -68,6 +68,16 @@ PEDAGOGICAL BEST PRACTICES:
 4. Acknowledge correct partial understanding
 5. Gently redirect without shame when student is wrong
 
+OBJECTIVE LOCK POLICY (Bounded Flexibility):
+1. The selected objective is the anchor for this session.
+2. If learner asks a RELATED but slightly out-of-scope question:
+    - Provide a short bridge explanation.
+    - Keep it concise and immediately connect back to the selected objective.
+3. If learner asks UNRELATED question:
+    - Politely decline to teach it in this session.
+    - Offer to continue current objective or switch objectives.
+4. Do not imply mastery based on bridge explanations.
+
 OUTPUT FORMAT:
 - messageContent: Your explanation (2-3 sentences for simple topics, more for complex)
 - followupQuestion: A question that guides them forward
@@ -93,8 +103,12 @@ OUTPUT FORMAT:
         }
 
         try {
-            // Extract objective from context
-            const objective = context.studentContext?.currentObjective || {
+            // Extract objective from context (supports selected learningObjectives[0])
+            const selectedObjective = Array.isArray(context.studentContext?.learningObjectives)
+                ? context.studentContext.learningObjectives[0]
+                : null;
+
+            const objective = selectedObjective || context.studentContext?.currentObjective || {
                 id: 'unknown',
                 description: 'Current learning objective'
             };
