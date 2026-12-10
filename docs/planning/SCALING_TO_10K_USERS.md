@@ -1,3 +1,7 @@
+> **PROPOSAL / PLANNING DOCUMENT. Not a description of what is built or measured.** Capacity, cost, timeline and user-count figures below are estimates written during planning. No load test or benchmark exists in this repository to support them. See the root README "Limitations and next steps" for what is actually implemented.
+
+---
+
 # Scaling to 10,000 Users - Implementation Guide
 
 **Status:** ✅ **YES, very achievable**

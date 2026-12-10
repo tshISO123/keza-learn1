@@ -1,3 +1,7 @@
+> **MANUAL TEST PLAN. No recorded results.** This describes manual checks to perform. It is not evidence that they were run or passed.
+
+---
+
 # Quick Test Guide - Graph Intersections Feature
 
 ## 🚀 How to Test

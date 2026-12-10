@@ -1,3 +1,7 @@
+> **SIMULATED. NOT REAL TEST RESULTS.** No tests were executed to produce this document. Every pass/fail count, percentage, duration and "launch ready" verdict below is hypothetical example content. For real, reproducible results see `verification.md` in the repository root.
+
+---
+
 # 🧪 SIMULATED TEST EXECUTION - Complete Results
 
 **Date:** January 10, 2026  

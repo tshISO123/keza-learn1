@@ -1,3 +1,7 @@
+> **SIMULATED / FICTIONAL TEST DATA.** Describes an imagined database state for manual testing. It is not exported from a real database and contains no real users.
+
+---
+
 # 🎮 TEST DATA SETUP - Simulated Database State
 
 **Date:** January 10, 2026

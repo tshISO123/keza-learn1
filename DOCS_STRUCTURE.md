@@ -1,3 +1,7 @@
+> **NOTE.** Several files named below were never committed, or have since moved to `docs/planning`, `docs/simulated` or `docs/testing`. The root README is the current entry point.
+
+---
+
 # Documentation Map - What to Keep vs Archive
 
 **Status:** ✅ Organization Complete  
@@ -154,7 +158,7 @@ DOCS_CLEANUP.md                 ← This file
 
 ### "Can we scale to 10k users?"
 
-→ Read: [SCALING_TO_10K_USERS.md](SCALING_TO_10K_USERS.md) (Yes ✅)
+→ Read: [docs/planning/SCALING_TO_10K_USERS.md](docs/planning/SCALING_TO_10K_USERS.md) (a proposal only: no load test has been run, so the answer is unknown)
 
 ### "Quiz system details?"
 

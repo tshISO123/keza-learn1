@@ -1,3 +1,7 @@
+> **MANUAL TEST PLAN. No recorded results.** This describes manual checks to perform. It is not evidence that they were run or passed.
+
+---
+
 # Graphing Lab - Quick Testing Guide
 
 ## Quick Test: Copy & Paste These Functions

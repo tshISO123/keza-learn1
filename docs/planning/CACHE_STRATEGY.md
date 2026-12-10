@@ -1,3 +1,7 @@
+> **PROPOSAL / PLANNING DOCUMENT. Not a description of what is built or measured.** Capacity, cost, timeline and user-count figures below are estimates written during planning. No load test or benchmark exists in this repository to support them. See the root README "Limitations and next steps" for what is actually implemented.
+
+---
+
 # Keza Learn Caching & Invalidation Strategy (v1.0)
 
 This document outlines the strategic caching layer implemented to reduce Gemini API costs, decrease latency, and ensure data consistency across the PWA.

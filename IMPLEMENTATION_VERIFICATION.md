@@ -1,3 +1,7 @@
+> **STATUS CORRECTION.** The phrase "running in production code" below means "present in the source code". There is no evidence in this repository of a production deployment or of real users. Treat this as a design note, not a verification report.
+
+---
+
 # Smooth Interaction Architecture - Implementation Verification
 
 ## ✅ FULLY IMPLEMENTED
