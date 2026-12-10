@@ -1,6 +1,17 @@
 
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../generated/prisma';
+
+function createPrismaAdapter() {
+  const connectionString = process.env.DATABASE_URL;
+
+  if (!connectionString) {
+    throw new Error('DATABASE_URL is required to initialize Prisma.');
+  }
+
+  return new PrismaPg({ connectionString });
+}
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
@@ -10,11 +21,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     super({
       // SCALABILITY: Log queries that take too long in dev to identify bottlenecks
       log: process.env.NODE_ENV === 'development' ? ['query', 'info', 'warn', 'error'] : ['error'],
-      datasources: {
-        db: {
-          url: process.env.DATABASE_URL,
-        },
-      },
+      adapter: createPrismaAdapter(),
     });
   }
 

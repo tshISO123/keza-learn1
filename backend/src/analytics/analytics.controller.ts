@@ -8,6 +8,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Role } from '../auth/dto/auth.dto';
 import { Throttle } from '@nestjs/throttler';
+import { resolveOrganizationId } from '../common/tenant/tenant.util';
 
 @Controller('analytics')
 @UseGuards(AtGuard)
@@ -17,31 +18,31 @@ export class AnalyticsController {
   // --- Student Routes ---
 
   @Get('student/growth')
-  getMyGrowth(@GetCurrentUser('sub') userId: string) {
-    return this.analyticsService.getStudentImprovementHistory(userId);
+  getMyGrowth(@GetCurrentUser() user: any) {
+    return this.analyticsService.getStudentImprovementHistory(user.sub, resolveOrganizationId(user));
   }
 
   @Get('student/time')
-  getMyTimeDistribution(@GetCurrentUser('sub') userId: string) {
-    return this.analyticsService.getLearningTimeDistribution(userId);
+  getMyTimeDistribution(@GetCurrentUser() user: any) {
+    return this.analyticsService.getLearningTimeDistribution(user.sub, resolveOrganizationId(user));
   }
 
   @Post('session/start')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
-  startSession(@GetCurrentUser('sub') userId: string, @Body() dto: SessionStartDto) {
-    return this.analyticsService.startSession(userId, dto);
+  startSession(@GetCurrentUser() user: any, @Body() dto: SessionStartDto) {
+    return this.analyticsService.startSession(user.sub, dto, resolveOrganizationId(user));
   }
 
   @Post('session/end')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
-  endSession(@Body() dto: SessionEndDto) {
-    return this.analyticsService.endSession(dto.sessionId);
+  endSession(@GetCurrentUser() user: any, @Body() dto: SessionEndDto) {
+    return this.analyticsService.endSession(dto.sessionId, resolveOrganizationId(user));
   }
 
   @Post('tutor/feedback')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
-  logFeedback(@GetCurrentUser('sub') userId: string, @Body() dto: TutorFeedbackDto) {
-    return this.analyticsService.logTutorFeedback(userId, dto);
+  logFeedback(@GetCurrentUser() user: any, @Body() dto: TutorFeedbackDto) {
+    return this.analyticsService.logTutorFeedback(user.sub, dto, resolveOrganizationId(user));
   }
 
   // --- Admin/Teacher Routes ---
@@ -49,29 +50,29 @@ export class AnalyticsController {
   @Get('class/:grade/overview')
   @UseGuards(RolesGuard)
   @Roles(Role.TEACHER, Role.ADMIN)
-  getClassOverview(@Param('grade') grade: string) {
-    return this.analyticsService.getClassInsights(grade);
+  getClassOverview(@GetCurrentUser() user: any, @Param('grade') grade: string) {
+    return this.analyticsService.getClassInsights(grade, resolveOrganizationId(user));
   }
 
   @Post('daily/run')
   @UseGuards(RolesGuard)
   @Roles(Role.TEACHER, Role.ADMIN)
-  queueDailyAssessment(@Body() dto: DailyAssessmentDto) {
-    return this.analyticsService.queueDailyAssessment(dto);
+  queueDailyAssessment(@GetCurrentUser() user: any, @Body() dto: DailyAssessmentDto) {
+    return this.analyticsService.queueDailyAssessment(dto, resolveOrganizationId(user));
   }
 
   @Get('daily/summary/grade/:grade')
   @UseGuards(RolesGuard)
   @Roles(Role.TEACHER, Role.ADMIN)
-  getGradeSummary(@Param('grade') grade: string, @Query('date') date?: string) {
-    return this.analyticsService.getDailyGradeSummary(grade, date);
+  getGradeSummary(@GetCurrentUser() user: any, @Param('grade') grade: string, @Query('date') date?: string) {
+    return this.analyticsService.getDailyGradeSummary(grade, date, resolveOrganizationId(user));
   }
 
   @Get('daily/summary/student/:studentId')
   @UseGuards(RolesGuard)
   @Roles(Role.TEACHER, Role.ADMIN)
-  getStudentSummary(@Param('studentId') studentId: string, @Query('date') date?: string) {
-    return this.analyticsService.getDailyStudentSummary(studentId, date);
+  getStudentSummary(@GetCurrentUser() user: any, @Param('studentId') studentId: string, @Query('date') date?: string) {
+    return this.analyticsService.getDailyStudentSummary(studentId, date, resolveOrganizationId(user));
   }
 
   @Post('report/generate')
@@ -84,7 +85,7 @@ export class AnalyticsController {
   @Get('tutor/quality')
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN)
-  getTutorQuality() {
-    return this.analyticsService.getTutorQualityStats();
+  getTutorQuality(@GetCurrentUser() user: any) {
+    return this.analyticsService.getTutorQualityStats(resolveOrganizationId(user));
   }
 }

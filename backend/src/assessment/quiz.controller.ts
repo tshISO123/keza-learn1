@@ -16,6 +16,7 @@ import { QuizGenerationService } from './quiz-generation.service';
 import { QuizGradingService } from './quiz-grading.service';
 import { QuizManagementService } from './quiz-management.service';
 import { Throttle } from '@nestjs/throttler';
+import { resolveOrganizationId } from '../common/tenant/tenant.util';
 
 /**
  * Quiz API Endpoints
@@ -48,7 +49,6 @@ export class QuizController {
   @Throttle({ default: { limit: 10, ttl: 3600000 } }) // 10 per hour
   @HttpCode(HttpStatus.CREATED)
   async generateQuiz(
-    @GetCurrentUser('sub') userId: string,
     @GetCurrentUser() user: any,
     @Body()
     dto: {
@@ -61,7 +61,7 @@ export class QuizController {
     }
   ) {
     return await this.quizGenService.generateQuiz(
-      user.orgId || 'free-tier',
+      resolveOrganizationId(user, 'free-tier') || 'free-tier',
       userId,
       dto.courseId,
       {
@@ -80,10 +80,10 @@ export class QuizController {
   @Get('course/:courseId')
   async getQuizzesForCourse(
     @Param('courseId') courseId: string,
-    @GetCurrentUser('sub') userId: string
+    @GetCurrentUser() user: any
   ) {
     // TODO: Verify user is teacher or admin for this course
-    return await this.quizManagementService.getQuizzesForCourse(courseId);
+    return await this.quizManagementService.getQuizzesForCourse(courseId, resolveOrganizationId(user));
   }
 
   /**
@@ -91,8 +91,8 @@ export class QuizController {
    */
   @Get(':quizId')
   @HttpCode(HttpStatus.OK)
-  async getQuiz(@Param('quizId') quizId: string) {
-    return await this.quizManagementService.getQuizForStudent(quizId);
+  async getQuiz(@Param('quizId') quizId: string, @GetCurrentUser() user: any) {
+    return await this.quizManagementService.getQuizForStudent(quizId, resolveOrganizationId(user));
   }
 
   /**
@@ -102,7 +102,7 @@ export class QuizController {
   @HttpCode(HttpStatus.OK)
   async updateQuiz(
     @Param('quizId') quizId: string,
-    @GetCurrentUser('sub') userId: string,
+    @GetCurrentUser() user: any,
     @Body()
     dto: {
       title?: string;
@@ -110,7 +110,7 @@ export class QuizController {
       questions?: any[];
     }
   ) {
-    return await this.quizManagementService.updateQuiz(quizId, userId, dto);
+    return await this.quizManagementService.updateQuiz(quizId, user.sub, dto, resolveOrganizationId(user));
   }
 
   /**
@@ -120,9 +120,9 @@ export class QuizController {
   @HttpCode(HttpStatus.OK)
   async publishQuiz(
     @Param('quizId') quizId: string,
-    @GetCurrentUser('sub') userId: string
+    @GetCurrentUser() user: any
   ) {
-    return await this.quizManagementService.publishQuiz(quizId, userId);
+    return await this.quizManagementService.publishQuiz(quizId, user.sub, resolveOrganizationId(user));
   }
 
   /**
@@ -132,9 +132,9 @@ export class QuizController {
   @HttpCode(HttpStatus.OK)
   async archiveQuiz(
     @Param('quizId') quizId: string,
-    @GetCurrentUser('sub') userId: string
+    @GetCurrentUser() user: any
   ) {
-    return await this.quizManagementService.archiveQuiz(quizId, userId);
+    return await this.quizManagementService.archiveQuiz(quizId, user.sub, resolveOrganizationId(user));
   }
 
   /**
@@ -144,9 +144,9 @@ export class QuizController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteQuiz(
     @Param('quizId') quizId: string,
-    @GetCurrentUser('sub') userId: string
+    @GetCurrentUser() user: any
   ) {
-    await this.quizManagementService.deleteQuiz(quizId, userId);
+    await this.quizManagementService.deleteQuiz(quizId, user.sub, resolveOrganizationId(user));
   }
 
   /**
@@ -156,13 +156,14 @@ export class QuizController {
   @HttpCode(HttpStatus.CREATED)
   async duplicateQuiz(
     @Param('quizId') quizId: string,
-    @GetCurrentUser('sub') userId: string,
+    @GetCurrentUser() user: any,
     @Body() dto: { courseId: string }
   ) {
     return await this.quizManagementService.duplicateQuiz(
       quizId,
-      userId,
-      dto.courseId
+      user.sub,
+      dto.courseId,
+      resolveOrganizationId(user)
     );
   }
 
@@ -174,16 +175,16 @@ export class QuizController {
   @HttpCode(HttpStatus.CREATED)
   async submitQuiz(
     @Param('quizId') quizId: string,
-    @GetCurrentUser('sub') studentId: string,
     @GetCurrentUser() user: any,
     @Body() dto: { courseId: string; answers: Record<number, string> }
   ) {
     // AI grades the submission
     const result = await this.quizGradingService.gradeQuizSubmission(
       quizId,
-      studentId,
+      user.sub,
       dto.courseId,
-      dto.answers
+      dto.answers,
+      resolveOrganizationId(user)
     );
 
     return result;
@@ -196,9 +197,9 @@ export class QuizController {
   @HttpCode(HttpStatus.OK)
   async getMyAttempts(
     @Param('quizId') quizId: string,
-    @GetCurrentUser('sub') studentId: string
+    @GetCurrentUser() user: any
   ) {
-    return await this.quizGradingService.getStudentAttempts(quizId, studentId);
+    return await this.quizGradingService.getStudentAttempts(quizId, user.sub, resolveOrganizationId(user));
   }
 
   /**
@@ -208,9 +209,9 @@ export class QuizController {
   @HttpCode(HttpStatus.OK)
   async getClassPerformance(
     @Param('quizId') quizId: string,
-    @GetCurrentUser('sub') userId: string
+    @GetCurrentUser() user: any
   ) {
     // TODO: Verify user is teacher for the quiz's course
-    return await this.quizGradingService.getQuizClassPerformance(quizId);
+    return await this.quizGradingService.getQuizClassPerformance(quizId, resolveOrganizationId(user));
   }
 }

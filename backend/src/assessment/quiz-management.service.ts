@@ -19,10 +19,11 @@ export class QuizManagementService {
   /**
    * List all quizzes for a course (both draft and published)
    */
-  async getQuizzesForCourse(courseId: string, filters?: { status?: string }) {
+  async getQuizzesForCourse(courseId: string, organizationId?: string | null, filters?: { status?: string }) {
     return await (this.prisma as any).quiz.findMany({
       where: {
         courseId,
+        ...(organizationId ? { organizationId } : {}),
         status: filters?.status || undefined
       },
       include: { questions: true },
@@ -34,7 +35,7 @@ export class QuizManagementService {
    * Get single quiz details (for student taking quiz)
    * - Should NOT include answer keys
    */
-  async getQuizForStudent(quizId: string) {
+  async getQuizForStudent(quizId: string, organizationId?: string | null) {
     const quiz = await (this.prisma as any).quiz.findUnique({
       where: { id: quizId },
       include: {
@@ -56,6 +57,9 @@ export class QuizManagementService {
     if (!quiz) {
       throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
     }
+    if (organizationId && quiz.organizationId && quiz.organizationId !== organizationId) {
+      throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
+    }
 
     if (quiz.status !== 'published') {
       throw new HttpException(
@@ -70,7 +74,7 @@ export class QuizManagementService {
   /**
    * Get quiz with answer key (for teacher or grading)
    */
-  async getQuizWithAnswers(quizId: string, teacherId?: string) {
+  async getQuizWithAnswers(quizId: string, teacherId?: string, organizationId?: string | null) {
     const quiz = await (this.prisma as any).quiz.findUnique({
       where: { id: quizId },
       include: {
@@ -81,6 +85,9 @@ export class QuizManagementService {
     });
 
     if (!quiz) {
+      throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
+    }
+    if (organizationId && quiz.organizationId && quiz.organizationId !== organizationId) {
       throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
     }
 
@@ -105,13 +112,17 @@ export class QuizManagementService {
       title?: string;
       description?: string;
       questions?: any[];
-    }
+    },
+    organizationId?: string | null
   ) {
     const quiz = await (this.prisma as any).quiz.findUnique({
       where: { id: quizId }
     });
 
     if (!quiz) {
+      throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
+    }
+    if (organizationId && quiz.organizationId && quiz.organizationId !== organizationId) {
       throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
     }
 
@@ -171,12 +182,15 @@ export class QuizManagementService {
   /**
    * Publish quiz (makes it visible to students)
    */
-  async publishQuiz(quizId: string, teacherId: string) {
+  async publishQuiz(quizId: string, teacherId: string, organizationId?: string | null) {
     const quiz = await (this.prisma as any).quiz.findUnique({
       where: { id: quizId }
     });
 
     if (!quiz) {
+      throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
+    }
+    if (organizationId && quiz.organizationId && quiz.organizationId !== organizationId) {
       throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
     }
 
@@ -207,12 +221,15 @@ export class QuizManagementService {
   /**
    * Archive quiz (stops new attempts but keeps data)
    */
-  async archiveQuiz(quizId: string, teacherId: string) {
+  async archiveQuiz(quizId: string, teacherId: string, organizationId?: string | null) {
     const quiz = await (this.prisma as any).quiz.findUnique({
       where: { id: quizId }
     });
 
     if (!quiz) {
+      throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
+    }
+    if (organizationId && quiz.organizationId && quiz.organizationId !== organizationId) {
       throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
     }
 
@@ -233,12 +250,15 @@ export class QuizManagementService {
    * Delete quiz (completely remove)
    * Only possible if no student attempts exist
    */
-  async deleteQuiz(quizId: string, teacherId: string) {
+  async deleteQuiz(quizId: string, teacherId: string, organizationId?: string | null) {
     const quiz = await (this.prisma as any).quiz.findUnique({
       where: { id: quizId }
     });
 
     if (!quiz) {
+      throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
+    }
+    if (organizationId && quiz.organizationId && quiz.organizationId !== organizationId) {
       throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
     }
 
@@ -251,7 +271,7 @@ export class QuizManagementService {
 
     // Check for existing attempts
     const attemptCount = await (this.prisma as any).quizAttempt.count({
-      where: { quizId }
+      where: { quizId, ...(organizationId ? { organizationId } : {}) }
     });
 
     if (attemptCount > 0) {
@@ -277,13 +297,16 @@ export class QuizManagementService {
   /**
    * Duplicate quiz (for reuse with slight modifications)
    */
-  async duplicateQuiz(quizId: string, teacherId: string, courseId: string) {
+  async duplicateQuiz(quizId: string, teacherId: string, courseId: string, organizationId?: string | null) {
     const original = await (this.prisma as any).quiz.findUnique({
       where: { id: quizId },
       include: { questions: true }
     });
 
     if (!original) {
+      throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
+    }
+    if (organizationId && original.organizationId && original.organizationId !== organizationId) {
       throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
     }
 
@@ -296,6 +319,7 @@ export class QuizManagementService {
 
     const newQuiz = await (this.prisma as any).quiz.create({
       data: {
+        ...(organizationId ? { organizationId } : {}),
         courseId,
         teacherId,
         topic: original.topic,

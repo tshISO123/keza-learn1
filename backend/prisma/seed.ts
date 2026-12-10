@@ -1,5 +1,5 @@
 
-import { PrismaClient, Role, Difficulty } from '@prisma/client';
+import { PrismaClient, Role } from '../src/generated/prisma';
 import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient();

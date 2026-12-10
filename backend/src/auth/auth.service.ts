@@ -65,7 +65,7 @@ export class AuthService {
       },
     });
 
-    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent);
+    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent, user.organizationId);
     await this.updateRtHash(user.id, tokens.refresh_token);
 
     this.sendVerificationEmail(user.email);
@@ -91,7 +91,7 @@ export class AuthService {
        throw new ForbiddenException('Account pending approval from administration.');
     }
 
-    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent);
+    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent, user.organizationId);
     await this.updateRtHash(user.id, tokens.refresh_token);
     return tokens;
   }
@@ -133,7 +133,7 @@ export class AuthService {
         throw new ForbiddenException('Access Denied - Token Reuse Detected');
     }
 
-    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent);
+    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent, user.organizationId);
     await this.updateRtHash(user.id, tokens.refresh_token);
     return tokens;
   }
@@ -149,9 +149,9 @@ export class AuthService {
     });
   }
 
-  async getTokens(userId: string, email: string, role: string, ip: string, userAgent: string) {
+  async getTokens(userId: string, email: string, role: string, ip: string, userAgent: string, orgId: string | null = null) {
     const deviceHash = this.generateDeviceHash(ip, userAgent);
-    const payload = { sub: userId, email, role, deviceHash };
+    const payload = { sub: userId, email, role, deviceHash, orgId, organizationId: orgId };
 
     const [at, rt] = await Promise.all([
       this.jwtService.signAsync(

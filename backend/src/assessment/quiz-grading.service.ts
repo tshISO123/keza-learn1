@@ -16,7 +16,8 @@ export class QuizGradingService {
     quizId: string,
     studentId: string,
     courseId: string,
-    answers: Record<number, string>
+    answers: Record<number, string>,
+    organizationId?: string | null
   ): Promise<AssessmentResult> {
     try {
       const quiz = await (this.prisma as any).quiz.findUnique({
@@ -27,6 +28,9 @@ export class QuizGradingService {
       if (!quiz) {
         throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
       }
+      if (organizationId && quiz.organizationId && quiz.organizationId !== organizationId) {
+        throw new HttpException('Quiz not found', HttpStatus.NOT_FOUND);
+      }
 
       const attempt = await (this.prisma as any).quizAttempt.create({
         data: {
@@ -34,6 +38,7 @@ export class QuizGradingService {
           studentId,
           courseId,
           answers,
+          ...(organizationId ? { organizationId } : {}),
           totalMarks: quiz.totalMarks,
           gradeStatus: 'pending'
         }
@@ -65,16 +70,16 @@ export class QuizGradingService {
     }
   }
 
-  async getStudentAttempts(quizId: string, studentId: string) {
+  async getStudentAttempts(quizId: string, studentId: string, organizationId?: string | null) {
     return await (this.prisma as any).quizAttempt.findMany({
-      where: { quizId, studentId },
+      where: { quizId, studentId, ...(organizationId ? { organizationId } : {}) },
       orderBy: { submittedAt: 'desc' }
     });
   }
 
-  async getQuizClassPerformance(quizId: string) {
+  async getQuizClassPerformance(quizId: string, organizationId?: string | null) {
     const attempts = await (this.prisma as any).quizAttempt.findMany({
-      where: { quizId, gradeStatus: 'graded' }
+      where: { quizId, gradeStatus: 'graded', ...(organizationId ? { organizationId } : {}) }
     });
 
     const scores = attempts.map(a => a.score);
