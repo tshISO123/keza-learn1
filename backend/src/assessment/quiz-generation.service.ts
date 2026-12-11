@@ -153,10 +153,10 @@ export class QuizGenerationService {
     difficulty: string
   ) {
     try {
-      // For now, simple match. Future: use vector embeddings
-      return await (this.prisma as any).cachedQuiz.findFirst({
+      // Exact (case-insensitive) topic match for the same grade and difficulty.
+      return await this.prisma.cachedQuiz.findFirst({
         where: {
-          topic: { contains: topic, mode: 'insensitive' },
+          topic: { equals: topic.trim(), mode: 'insensitive' },
           grade,
           difficulty
         },
@@ -177,14 +177,10 @@ export class QuizGenerationService {
     questions: any[]
   ) {
     try {
-      await (this.prisma as any).cachedQuiz.create({
-        data: {
-          topic,
-          grade,
-          difficulty,
-          questions,
-          embedding: new Array(384).fill(0) // Placeholder for vector DB
-        }
+      // The vector column is filled by AiService when an embedding is available;
+      // Prisma's typed client cannot write Unsupported("vector") fields.
+      await this.prisma.cachedQuiz.create({
+        data: { topic: topic.trim(), grade, difficulty, questions }
       });
     } catch (error) {
       this.logger.warn('Failed to cache quiz', error);

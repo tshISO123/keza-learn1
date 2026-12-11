@@ -56,6 +56,12 @@ export class AuthController {
     return this.authService.refreshTokens(userId, refreshToken, userPayload, ip, userAgent);
   }
 
+  @UseGuards(AtGuard)
+  @Get('me')
+  me(@GetCurrentUser('sub') userId: string) {
+    return this.authService.getProfile(userId);
+  }
+
   @UseGuards(AtGuard, RolesGuard)
   @Roles(Role.ADMIN)
   @Get('admin-only')

@@ -34,3 +34,6 @@ coverage/
 
 # Generated Prisma client
 backend/src/generated/
+
+# Local copy of the web build served by the API (created when running the API from source)
+/client

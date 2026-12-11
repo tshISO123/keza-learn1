@@ -1,6 +1,6 @@
 
 import { IAiService, AiResponseStream } from '../interfaces';
-import { Content, FunctionDeclaration, GenerateContentResponse } from "@google/genai";
+import type { Content, FunctionDeclaration, GenerateContentResponse } from '@google/genai';
 
 /**
  * High-Integrity Rule Engine for Offline Learning.

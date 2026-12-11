@@ -10,12 +10,13 @@ import { MotionConfig } from 'framer-motion';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { AppRouter } from './components/AppRouter';
 import { safeLazy, Loading } from './components/common/lazy';
-import { MOCK_COURSES, MOCK_USERS, MOCK_STUDENTS } from './data/mockData'; // Import Mock Data
+import { MOCK_COURSES, MOCK_USERS, MOCK_STUDENTS } from './data/mockData';
+import { DEMO_MODE } from './core/config';
 
 const ModulePlayer = safeLazy(() => import('./components/student/ModulePlayer').then(module => ({ default: module.ModulePlayer })), "Content Player");
 
 const App = () => {
-  const { currentUser, setUsers } = useAuthStore();
+  const { currentUser, setUsers, refreshProfile } = useAuthStore();
   const { setCourses } = useContentStore();
   const { setStudents } = useStudentStore();
   const { activePreview, setPreview, liteMode, navigateTo } = useUiStore();
@@ -25,10 +26,8 @@ const App = () => {
   // overriding potentially stale local storage for the demo.
   useEffect(() => {
     const seedData = () => {
-                const isDev = typeof import.meta !== 'undefined' && !!import.meta.env && import.meta.env.DEV;
-                const isDemo = localStorage.getItem('keza-demo-seed') === 'true';
-
-                if (!isDev && !isDemo) return;
+                // Mock data is loaded only in demo mode (never in a production build).
+                if (!DEMO_MODE) return;
 
                 console.log("[App] Seeding Mock Data for Demo...");
                 setUsers(MOCK_USERS);
@@ -37,6 +36,9 @@ const App = () => {
     };
     seedData();
   }, []); // Run once on mount
+
+  // Re-validate a persisted session against the backend (role, approval, expiry).
+  useEffect(() => { refreshProfile(); }, []);
 
   if (!currentUser) {
       return (

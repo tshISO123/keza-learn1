@@ -10,8 +10,8 @@ import {
   HttpCode,
   HttpStatus
 } from '@nestjs/common';
-import { AtGuard } from '../auth/guards/at.guard';
-import { GetCurrentUser } from '../auth/decorators/get-current-user.decorator';
+import { AtGuard } from '../common/guards/at.guard';
+import { GetCurrentUser } from '../common/decorators/get-current-user.decorator';
 import { QuizGenerationService } from './quiz-generation.service';
 import { QuizGradingService } from './quiz-grading.service';
 import { QuizManagementService } from './quiz-management.service';
@@ -50,6 +50,7 @@ export class QuizController {
   @HttpCode(HttpStatus.CREATED)
   async generateQuiz(
     @GetCurrentUser() user: any,
+    @GetCurrentUser('sub') userId: string,
     @Body()
     dto: {
       courseId: string;

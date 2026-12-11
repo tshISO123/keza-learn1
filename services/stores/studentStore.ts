@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Student, TutorState, TopicMastery, MasteryLevel, SyncStatus, TutorMessage, CanvasState, ActivityLog, ObjectiveEvidence, EngagementMetrics, EngagementThreshold } from '../../types';
 import { MOCK_STUDENTS } from '../../data/mockData';
+import { DEMO_MODE } from '../../core/config';
 import { useSyncStore } from '../sync';
 import { api } from '../api';
 import { getPlatformStorage } from '../../core/storage/adapter';
@@ -58,32 +59,38 @@ interface StudentState {
     setGraphingLabSession: (sessionId: string, messages: TutorMessage[], canvasState: CanvasState) => void;
     updateGraphingLabSession: (messages?: TutorMessage[], canvasState?: CanvasState) => void;
     setStudents: (students: Student[]) => void; // Added for Seeding
+    assignIntervention: (studentId: string, teacherId: string, teacherName: string, plan?: string) => void;
 }
 
 export const useStudentStore = create(
     persist<StudentState>(
         (set, get) => ({
-            students: MOCK_STUDENTS,
+            students: DEMO_MODE ? MOCK_STUDENTS : [],
             tutorState: { studentId: 'u3', mastery: {} },
             processedTransactionIds: new Set(),
             pendingUpdates: [],
             activeSessionId: null,
             activeSessionMessages: [],
-            activeCanvasState: { mode: 'none' },
+            activeCanvasState: { mode: 'none', data: null },
 
             intuitionLabSession: {
                 sessionId: null,
                 messages: [],
-                canvasState: { mode: 'intuition' }
+                canvasState: { mode: 'intuition', data: null }
             },
 
             graphingLabSession: {
                 sessionId: null,
                 messages: [],
-                canvasState: { mode: 'scientific' }
+                canvasState: { mode: 'scientific', data: null }
             },
 
             setStudents: (students) => set({ students }), // Implementation
+            assignIntervention: (studentId, teacherId, teacherName, plan) => set(state => ({
+                students: state.students.map(s => s.id === studentId
+                    ? { ...s, intervention: { teacherId, teacherName, plan, assignedAt: Date.now() } }
+                    : s)
+            })),
 
             reconcileWithServer: (studentId, serverData) => set(state => ({
                 students: state.students.map(s => {
@@ -348,7 +355,7 @@ export const useStudentStore = create(
             clearActiveSession: () => set({
                 activeSessionId: null,
                 activeSessionMessages: [],
-                activeCanvasState: { mode: 'none' }
+                activeCanvasState: { mode: 'none', data: null }
             }),
 
             setIntuitionLabSession: (sessionId, messages, canvasState) => set({

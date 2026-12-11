@@ -298,7 +298,7 @@ export const buildDailyStudentSummary = async (
       }).catch(() => [])
     : [];
 
-  const quizTopicMap = new Map(quizzes.map((quiz: any) => [quiz.id, quiz.topic]));
+  const quizTopicMap = new Map<string, string>(quizzes.map((quiz: any) => [quiz.id, quiz.topic] as [string, string]));
 
   const tutorSessionIds = tutorSessions.map((session: any) => session.id).filter(Boolean);
   const tutorMessages = tutorSessionIds.length

@@ -27,8 +27,9 @@ export class AnalyticsService implements OnModuleInit {
     private aiService: AiService,
   ) {}
 
-  async onModuleInit() {
-    await this.ensureDailyAssessmentJob();
+  onModuleInit() {
+    // Not awaited: if Redis is slow or down, the API must still start (readiness reports it).
+    void this.ensureDailyAssessmentJob();
   }
 
   private async ensureDailyAssessmentJob() {

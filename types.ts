@@ -101,6 +101,8 @@ export interface ObjectiveEvidence {
 
 export interface Student extends User {
     engagementScore: number;
+    /** Set when a headmaster assigns a teacher-led intervention. */
+    intervention?: { teacherId: string; teacherName: string; plan?: string; assignedAt: number };
     // Derived strictly from objectiveProgress count
     masteryScore: number; 
     skills: Record<string, MasteryLevel | string>;

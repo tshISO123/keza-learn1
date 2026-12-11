@@ -1,71 +1,83 @@
-
-import { Test, TestingModule } from '@nestjs/testing';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { VectorStoreService, VectorRecord } from './vector-store.service';
 
-declare const jest: any;
-declare const describe: any;
-declare const beforeEach: any;
-declare const it: any;
-declare const expect: any;
+const record = (i: number, userId = 'u1'): VectorRecord => ({
+  id: `rec-${i}`,
+  userId,
+  content: `Content ${i}`,
+  vector: [0.1, 0.2, 0.3],
+  metadata: { timestamp: 1, type: 'insight' },
+});
 
-describe('VectorStoreService Concurrency Stress Test', () => {
+/** Waits until the service's internal write queue has drained. */
+const drain = async (service: VectorStoreService) => {
+  for (let i = 0; i < 500 && ((service as any).isProcessingQueue || (service as any).writeQueue.length); i++) {
+    await new Promise((r) => setTimeout(r, 1));
+  }
+};
+
+describe('VectorStoreService', () => {
+  let prisma: any;
   let service: VectorStoreService;
+  let inFlight: number;
+  let maxInFlight: number;
+  let written: string[];
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [VectorStoreService],
-    }).compile();
-
-    service = module.get<VectorStoreService>(VectorStoreService);
+  beforeEach(() => {
+    inFlight = 0;
+    maxInFlight = 0;
+    written = [];
+    prisma = {
+      // Tagged-template call: (strings, ...values). values[0] is the record id.
+      $executeRaw: vi.fn(async (_strings: TemplateStringsArray, ...values: unknown[]) => {
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 1));
+        written.push(values[0] as string);
+        inFlight--;
+        return 1;
+      }),
+      $queryRaw: vi.fn(async () => [{ id: 'rec-1', userId: 'u1', content: 'c', metadata: {}, score: 0.9 }]),
+    };
+    service = new VectorStoreService(prisma);
   });
 
-  it('should handle 50 simultaneous writes without data loss (Thread Safety Check)', async () => {
-    const REQUEST_COUNT = 50;
-    
-    // Generate 50 unique records
-    const records: VectorRecord[] = Array.from({ length: REQUEST_COUNT }, (_, i) => ({
-      id: `task-${i}`,
-      userId: 'test-user',
-      content: `Content ${i}`,
-      vector: [0.1, 0.2, 0.3],
-      metadata: { timestamp: Date.now(), type: 'insight' }
-    }));
+  it('persists 50 concurrent writes, one at a time, with no loss or duplicates', async () => {
+    await Promise.all(Array.from({ length: 50 }, (_, i) => service.addRecord(record(i))));
+    await drain(service);
 
-    // Trigger all 50 writes simultaneously (Parallel Concurrency)
-    await Promise.all(records.map(record => service.addRecord(record)));
-
-    // We need to wait for the internal write queue to drain
-    // because addRecord is fire-and-forget inside the queue pattern.
-    let attempts = 0;
-    while ((service as any).writeQueue.length > 0 && attempts < 10) {
-        await new Promise(resolve => setTimeout(resolve, 50));
-        attempts++;
-    }
-
-    // Verify consistency
-    const results = await service.search('test-user', [0.1, 0.2, 0.3], 100);
-    
-    // To check total count without using search limits, we access the store snapshot
-    const finalStore = (service as any).store;
-    
-    console.log(`Stress Test: Expected 50, Found ${finalStore.length}`);
-    
-    expect(finalStore.length).toBe(REQUEST_COUNT);
-    
-    // Verify uniqueness (Check for duplicate IDs caused by race conditions)
-    const uniqueIds = new Set(finalStore.map((r: any) => r.id));
-    expect(uniqueIds.size).toBe(REQUEST_COUNT);
+    expect(written).toHaveLength(50);
+    expect(new Set(written).size).toBe(50);
+    expect(maxInFlight).toBe(1); // the queue serialises writes
   });
 
-  it('should not deadlock when search and add occur simultaneously', async () => {
-      // Simulate a search running while writes are happening
-      const writePromise = Promise.all(Array.from({ length: 20 }).map((_, i) => 
-          service.addRecord({ id: `w-${i}`, userId: 'u1', content: 'c', vector: [1], metadata: { timestamp: Date.now(), type: 'insight' } })
-      ));
-      
-      const searchPromise = service.search('u1', [1], 5);
-      
-      const results = await Promise.all([writePromise, searchPromise]);
-      expect(results[1]).toBeDefined(); // Search should return even if queue is busy
+  it('sends values as bound parameters, never interpolated into the SQL text', async () => {
+    const hostile = "x'); DROP TABLE \"Memory\"; --";
+    await service.addRecord({ ...record(1), content: hostile });
+    await drain(service);
+
+    const [strings, ...values] = prisma.$executeRaw.mock.calls[0];
+    expect(strings.join('?')).not.toContain('DROP TABLE');
+    expect(values).toContain(hostile);
+  });
+
+  it('keeps processing after a failed write', async () => {
+    prisma.$executeRaw.mockRejectedValueOnce(new Error('db down'));
+    await Promise.all([service.addRecord(record(1)), service.addRecord(record(2))]);
+    await drain(service);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('searches by user and clamps the limit to 1..50', async () => {
+    const results = await service.search('u1', [0.1, 0.2], 1000);
+    expect(results[0]).toMatchObject({ id: 'rec-1', userId: 'u1', vector: [] });
+    const values = prisma.$queryRaw.mock.calls[0].slice(1);
+    expect(values).toContain('u1');
+    expect(values).toContain(50);
+  });
+
+  it('returns [] for an empty query vector without touching the database', async () => {
+    expect(await service.search('u1', [])).toEqual([]);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 });

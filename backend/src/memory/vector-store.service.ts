@@ -46,20 +46,16 @@ export class VectorStoreService {
                 // Prepare vector string for Postgres format: '[0.1,0.2,...]'
                 const vectorString = `[${record.vector.join(',')}]`;
                 
-                // Using raw query because Prisma schema likely uses Unsupported("vector")
-                // Cast prisma to any to bypass strict type checking on raw execution in this context
-                await (this.prisma as any).$executeRawUnsafe(
-                    `INSERT INTO "Memory" ("id", "userId", "content", "vector", "metadata") 
-                     VALUES ($1, $2, $3, $4::vector, $5)
-                     ON CONFLICT ("id") DO UPDATE SET "content" = $3, "vector" = $4::vector, "metadata" = $5`,
-                    record.id,
-                    record.userId,
-                    record.content,
-                    vectorString,
-                    record.metadata
-                );
+                // Raw SQL because Prisma cannot write Unsupported("vector") columns.
+                // Tagged template: every value is sent as a bound parameter.
+                const metadata = JSON.stringify(record.metadata);
+                await this.prisma.$executeRaw`
+                    INSERT INTO "Memory" ("id", "userId", "content", "vector", "metadata")
+                    VALUES (${record.id}, ${record.userId}, ${record.content}, ${vectorString}::vector, ${metadata}::jsonb)
+                    ON CONFLICT ("id") DO UPDATE
+                    SET "content" = EXCLUDED."content", "vector" = EXCLUDED."vector", "metadata" = EXCLUDED."metadata"`;
             } catch (error: any) {
-                this.logger.error(`Failed to persist vector record ${record.id}:`, error.message);
+                this.logger.error(`Failed to persist vector record ${record.id}: ${error.message}`);
             }
         }
         // Yield to event loop
@@ -80,16 +76,13 @@ export class VectorStoreService {
 
         // Execute raw SQL for cosine similarity
         // We select 1 - (vector <=> query) to get similarity score (0 to 1)
-        const results: any[] = await (this.prisma as any).$queryRawUnsafe(
-            `SELECT "id", "userId", "content", "metadata", 1 - ("vector" <=> $1::vector) as score 
-             FROM "Memory" 
-             WHERE "userId" = $2 
-             ORDER BY "vector" <=> $1::vector ASC 
-             LIMIT $3`,
-            vectorString,
-            userId,
-            limit
-        );
+        const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+        const results = await this.prisma.$queryRaw<any[]>`
+            SELECT "id", "userId", "content", "metadata", 1 - ("vector" <=> ${vectorString}::vector) AS score
+            FROM "Memory"
+            WHERE "userId" = ${userId}
+            ORDER BY "vector" <=> ${vectorString}::vector ASC
+            LIMIT ${safeLimit}`;
 
         return results.map(r => ({
             id: r.id,
@@ -101,7 +94,7 @@ export class VectorStoreService {
         }));
 
     } catch (error: any) {
-        this.logger.error(`Vector search failed for user ${userId}:`, error.message);
+        this.logger.error(`Vector search failed: ${error.message}`);
         return [];
     }
   }

@@ -73,6 +73,15 @@ const AssetPicker = ({ onSelect, onClose, subject }: { onSelect: (url: string) =
     );
 };
 
+
+/** Renders "x^2" and "x^{n+1}" in typed input as superscripts for a live preview. */
+const renderExponentPreview = (text: string): React.ReactNode[] =>
+    text.split(/(\^\{[^}]*\}|\^[A-Za-z0-9.]+)/g).filter(Boolean).map((part, i) =>
+        part.startsWith('^')
+            ? <sup key={i}>{part.startsWith('^{') ? part.slice(2, -1) : part.slice(1)}</sup>
+            : <React.Fragment key={i}>{part}</React.Fragment>
+    );
+
 export const InteractiveTutor = ({ onBack, context }: { onBack?: () => void, context: { subject: string, topic: string, grade: string, classTopics?: string[], topicId?: string, learningObjectives?: any[], courseId?: string, topicCatalog?: TopicCatalogItem[] } }) => {
     const catalog = useMemo(() => {
         if (Array.isArray(context.topicCatalog) && context.topicCatalog.length > 0) {

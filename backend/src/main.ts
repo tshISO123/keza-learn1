@@ -1,34 +1,41 @@
-
+import 'reflect-metadata';
+import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
+import { Logger } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
-import { ValidationPipe, Logger } from '@nestjs/common';
+import { validateEnv } from './config/env';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
-  
-  // Set global prefix for all controllers to /api
+  const env = validateEnv(); // throws (and the process exits) on bad config
+
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: true });
+
+  // Behind a reverse proxy / load balancer, trust X-Forwarded-* for client IPs (rate limiting).
+  app.set('trust proxy', 1);
+  app.useBodyParser('json', { limit: '2mb' });
   app.setGlobalPrefix('api');
-  
-  // Global Validation
-  app.useGlobalPipes(new ValidationPipe({
-    whitelist: true,
-    transform: true,
-    forbidNonWhitelisted: true,
-  }));
 
-  // Enable CORS for development (in production, restrict origin via config)
-  app.enableCors();
+  const allowedOrigins = env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
+  app.enableCors({
+    origin: (origin, cb) => {
+      // Same-origin and non-browser requests have no Origin header.
+      // Disallowed origins get no CORS headers, so the browser blocks the response.
+      return cb(null, !origin || allowedOrigins.includes(origin));
+    },
+    credentials: true,
+  });
 
-  // --- SCALABILITY: Graceful Shutdown ---
-  // Essential for Kubernetes/Docker Swarm to drain connections before killing the pod.
+  // Drain connections on SIGTERM (containers, orchestrators).
   app.enableShutdownHooks();
 
-  const port = process.env.PORT || 3000;
-  await app.listen(port);
-  
-  logger.log(`Application is running on port: ${port}`);
-  logger.log(`Health check available at: http://localhost:${port}/api/health`);
-  logger.log(`Scalability Mode: Ready for Horizontal Scaling`);
+  await app.listen(env.PORT);
+  logger.log(`API listening on port ${env.PORT} (${env.NODE_ENV}). Health: /api/health, readiness: /api/health/ready`);
 }
-bootstrap();
+
+bootstrap().catch((err) => {
+  // eslint-disable-next-line no-console
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

@@ -64,7 +64,7 @@ describe('Student Store Logic', () => {
     const { setActiveSession } = useStudentStore.getState();
     const sessionId = 'sess-123';
     
-    setActiveSession(sessionId, [], { mode: 'none' });
+    setActiveSession(sessionId, [], { mode: 'none', data: null });
     
     const state = useStudentStore.getState();
     expect(state.activeSessionId).toBe(sessionId);
@@ -73,7 +73,7 @@ describe('Student Store Logic', () => {
 
   it('should update session messages', () => {
     const { setActiveSession, updateActiveSession } = useStudentStore.getState();
-    setActiveSession('sess-1', [], { mode: 'none' });
+    setActiveSession('sess-1', [], { mode: 'none', data: null });
 
     const newMsg = { id: '1', role: 'user', text: 'Hello', blocks: [], sender: 'user', timestamp: Date.now() };
     updateActiveSession([newMsg] as any);

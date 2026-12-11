@@ -36,7 +36,7 @@ export const useCourseBuilder = (courseId: string, onCourseCreated?: (id: string
     const [subjectName, setSubjectName] = useState(currentCourse?.subject || 'Mathematics');
     const [grade, setGrade] = useState(currentCourse?.grade || '10');
     const [imgUrl, setImgUrl] = useState(currentCourse?.imageUrl || 'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=800&auto=format&fit=crop');
-    const [standard, setStandard] = useState<CurriculumStandard>(currentCourse?.curriculumStandard || 'CAPS');
+    const [standard, setStandard] = useState<CurriculumStandard>((currentCourse?.curriculumStandard as CurriculumStandard) || 'CAPS');
 
     useEffect(() => {
         if (currentCourse) {
@@ -44,14 +44,14 @@ export const useCourseBuilder = (courseId: string, onCourseCreated?: (id: string
             setSubjectName(currentCourse.subject);
             setGrade(currentCourse.grade);
             setImgUrl(currentCourse.imageUrl);
-            setStandard(currentCourse.curriculumStandard || 'CAPS');
+            setStandard((currentCourse.curriculumStandard as CurriculumStandard) || 'CAPS');
         }
     }, [currentCourse]);
 
     // Manual Force Save (or Create if new)
     const handleUpdateSettings = () => {
         const validation = CourseSettingsSchema.safeParse({ title, subject: subjectName, grade });
-        if (!validation.success) {
+        if (validation.success === false) {
             toast.error("Invalid Input", validation.error.issues[0].message);
             return;
         }

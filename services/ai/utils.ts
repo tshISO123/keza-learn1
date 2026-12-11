@@ -1,6 +1,6 @@
 
 import { ZodSchema } from "zod";
-import { Blob } from "@google/genai";
+import type { Blob } from '@google/genai';
 
 export function decode(base64: string) {
   const binaryString = atob(base64);

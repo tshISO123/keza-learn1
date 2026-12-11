@@ -9,7 +9,8 @@ import { PhysicalSciencesConfig } from "./subjects/science";
 import { GeographyConfig } from "./subjects/geography";
 import { GraphingLabConfig } from "./subjects/graphing";
 import { IntuitionLabConfig } from "./subjects/intuition";
-import { Type, FunctionDeclaration } from "@google/genai";
+import { Type } from '../core/ai/schemaType';
+import type { FunctionDeclaration } from '@google/genai';
 import {
     getSubjectToolInventory,
     setCourseSubjectToolSelection,

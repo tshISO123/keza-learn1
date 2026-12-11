@@ -4,6 +4,10 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { AiService } from './ai.service';
 import { SandboxService } from './sandbox.service';
 import { SanitizerService } from './sanitizer.service';
+import { AiController } from './ai.controller';
+import { AiProxyController } from './ai-proxy.controller';
+import { AiProxyService } from './ai-proxy.service';
+import { MediaController } from './media.controller';
 import { BillingModule } from '../billing/billing.module';
 
 @Module({
@@ -14,7 +18,8 @@ import { BillingModule } from '../billing/billing.module';
       max: 1000, // Max 1000 distinct AI responses in memory
     })
   ],
-  providers: [AiService, SandboxService, SanitizerService],
+  controllers: [AiController, AiProxyController, MediaController],
+  providers: [AiService, AiProxyService, SandboxService, SanitizerService],
   exports: [AiService],
 })
 export class AiModule {}

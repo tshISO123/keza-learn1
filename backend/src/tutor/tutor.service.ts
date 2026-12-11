@@ -184,62 +184,19 @@ export class TutorService {
    * NEW: End session with post-session assessment
    * Called ONCE when student exits the tutor
    * 
-   * 1. Collects final session data (hardcoded, no AI during)
-   * 2. AI assesses the complete session (once, cheaper)
-   * 3. Submits evidence based on assessment result
-   * 4. Updates student mastery
+   * Marks the session as ended. Post-session AI assessment is not implemented yet.
    */
-  async endSession(userId: string, sessionId: string, objectiveId?: string) {
   async endSession(userId: string, sessionId: string, objectiveId?: string, organizationId?: string | null) {
       const session = await (this.prisma as any).tutorSession.findFirst({ where: { id: sessionId, ...(organizationId ? { organizationId } : {}) } });
       if (!session || session.userId !== userId) {
           throw new ForbiddenException('Invalid session');
       }
 
-      try {
-          // Get the agent instance for this session (TODO: retrieve from session store if not cached)
-          // For now, we document the flow and the agent would be called:
-          // const { collectedData, assessment } = await this.tutorAgent.endSession(objective);
+      await (this.prisma as any).tutorSession.update({
+          where: { id: sessionId },
+          data: { status: 'ended' },
+      });
 
-          // In a real implementation:
-          // 1. Store collected data
-          // await (this.prisma as any).sessionData.create({
-          //     data: {
-          //         sessionId,
-          //         userId,
-          //         collectedDataPoints: collectedData.collectedDataPoints,
-          //         engagement: collectedData.engagement
-          //     }
-          // });
-
-          // 2. If assessment returned, submit evidence
-          // if (assessment && assessment.achieved && assessment.confidenceScore > 0.3) {
-          //     const studentStore = useStudentStore.getState();
-          //     studentStore.submitEvidence(userId, session.topic, {
-          //         objectiveId: assessment.objectiveId,
-          //         type: 'session_completion',
-          //         confidenceScore: assessment.confidenceScore,
-          //         context: assessment.reasoning
-          //     });
-          // }
-
-          // 3. Update session with assessment
-          // await (this.prisma as any).tutorSession.update({
-          //     where: { id: sessionId },
-          //     data: {
-          //         endedAt: new Date(),
-          //         assessment: assessment
-          //     }
-          // });
-
-          return {
-              success: true,
-              sessionId,
-              message: 'Session ended and assessment completed'
-          };
-      } catch (error) {
-          this.logger.error('Failed to end session:', error);
-          throw error;
-      }
+      return { success: true, sessionId, status: 'ended' };
   }
 }

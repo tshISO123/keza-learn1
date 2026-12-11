@@ -7,6 +7,6 @@ import { AiModule } from '../ai/ai.module';
 @Module({
   imports: [AiModule],
   providers: [MemoryService, VectorStoreService],
-  exports: [MemoryService],
+  exports: [MemoryService, VectorStoreService],
 })
 export class MemoryModule {}

@@ -117,7 +117,7 @@ export const FEATURES: Feature[] = [
                     topic,
                     topicId: module?.id || topic,
                     grade: stores.auth.currentUser?.grade,
-                    classTopics: course?.modules?.map(m => m.title) || stores.content.classTopics,
+                    classTopics: course?.modules?.map(m => m.title) || [],
                     learningObjectives: module?.learningObjectives || [],
                     topicCatalog,
                 }

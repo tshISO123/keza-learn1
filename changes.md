@@ -1,6 +1,10 @@
-# Changes: claims removed or relabelled
+# Changes
 
-All changes are on branch `interview-readme`. Document text was not deleted from moved files. Each moved file gained a banner at the top, and the original content follows unchanged. Evidence for every "why" below is in `verification.md`.
+This file has two parts. Part 1 (branch `interview-readme`) changed documentation only. Part 2 (branch `production-hardening`) changed the code. Evidence for both is in `verification.md`.
+
+# Part 1: claims removed or relabelled
+
+All Part 1 changes are on branch `interview-readme`. Document text was not deleted from moved files. Each moved file gained a banner at the top, and the original content follows unchanged. Evidence for every "why" below is in `verification.md`.
 
 ## README.md (rewritten)
 
@@ -53,9 +57,66 @@ Why: the repository has no load test or benchmark, and the "current 1,000 users"
 - `QUIZ_IMPLEMENTATION_GUIDE.md`: "reduces API token usage by 90%+" and "SAVINGS: 66%" are labelled as unmeasured estimates.
 - `DOCS_STRUCTURE.md`: "Can we scale to 10k users? … (Yes ✅)" changed to "a proposal only: no load test has been run, so the answer is unknown". A banner notes that files it lists are missing or moved.
 
-## Not changed (outside the brief, flagged for you)
+## Not changed in Part 1 (flagged then, fixed in Part 2)
 
 - `docker-compose.yml`: hard-coded placeholder DB password and JWT secrets
 - `vite.config.ts`: exposes `API_KEY` to the browser
 - `QUICK_TEST_REFERENCE.md`: still lists test-account logins (`.test` domain)
 - Code, tests, `package.json` and lockfile were not modified.
+
+# Part 2: production hardening (code)
+
+All Part 2 changes are on branch `production-hardening`. The first commit, `ccb29a1`, is the owner's own uncommitted local work, brought in unchanged: the full Prisma schema and a tenant utility. Everything after it is listed here.
+
+## Security
+
+| Problem found | Change |
+| --- | --- |
+| The Gemini API key was injected into the browser bundle (`vite.config.ts`), and the browser called Gemini directly | New server-side AI proxy (`backend/src/ai/ai-proxy.*`): authenticated, rate limited, model fixed on the server, input validated, quota checked, usage recorded. The browser provider now calls `/api/ai/*`. `API_KEY` was removed from the Vite config. |
+| The browser bundle still contained the Gemini SDK (for one enum) | Local `Type` constant (`core/ai/schemaType.ts`), type-only imports, and two unused SDK helpers deleted. The SDK is gone from the bundle (main chunk 536 kB to 473 kB). |
+| The model could ask the client to run any tool, with any arguments | The proxy rejects tools the request did not declare and arguments containing `<script`, `javascript:` or `on…=` handlers. |
+| KaTeX rendered with `trust: true` | `trust: false` |
+| YouTube key used in the browser | `/api/media/youtube/*` proxy with `safeSearch: strict` |
+| Password `password` signed in as any mock user, even in production builds | Mock logins exist only in demo mode, which a production build cannot enable |
+| Registration was local only, and every real login was treated as a STUDENT | Registration calls the API. After login the client reads the real profile from the new `GET /auth/me`. |
+| Anyone could sign up as ADMIN | `role` restricted to STUDENT, PARENT, TEACHER and HEADMASTER, checked in both the DTO and the service |
+| Weak passwords accepted | New passwords need 10 to 128 characters |
+| Sign-up logged email addresses | Removed |
+| Access tokens were never refreshed | The client refreshes once on a 401 (shared promise, no stampede) and signs out cleanly if the refresh fails |
+| Hard-coded DB password and JWT secrets in `docker-compose.yml` | Values come from `.env`. Compose refuses to start without them. `.env.example` added. |
+| The API booted with placeholder or missing secrets | `validateEnv()`: required values, minimum secret length (32 in production), placeholders rejected, the two JWT secrets must differ |
+| CORS open to every origin | Allowlist from `CORS_ORIGINS`. Other origins get no CORS headers. |
+| `$queryRawUnsafe` / `$executeRawUnsafe` | Tagged `$queryRaw` / `$executeRaw` everywhere (bound parameters), with a test proving hostile input never reaches the SQL text |
+| Quiz API invented fake results when the back end failed | Fallbacks only in demo mode. Otherwise the error reaches the UI. |
+| Stores seeded with mock students for every user | Demo mode only |
+| 68 npm audit findings (4 critical) | 10 remain (1 critical, dev-only). Production dependencies have 0 critical. Details in `verification.md`. |
+
+## Making it run
+
+| Problem found | Change |
+| --- | --- |
+| `npm install` failed without `--legacy-peer-deps`, and `npm ci` failed | framer-motion 12, lucide-react 0.560 and react-window 1.8.11. Removed unused packages and fake dependencies (`child_process`, `crypto`, `path`, `util`, `buffer`). Lockfile regenerated. |
+| Tailwind and KaTeX loaded from CDNs, plus an import map | Bundled from npm with `tailwind.config.js` and `postcss.config.js` |
+| `tsc` failed (truncated duplicate `core/hooks/`) | Deleted the stale `core/hooks/`, `backend/core/` and `backend/data/` copies and the broken, unused `TutorReviewInterface.tsx`. Fixed the remaining type errors by implementing what the code expected: `assignIntervention`, `purchaseItem`, `renderExponentPreview` and missing `BoardPayload` fields. |
+| Browser-only agents lived under `backend/src/tutor/agents` | Moved to `agents/` (they import front-end code and run in the browser) |
+| No migrations, and no `Memory` table for the vector store | One initial migration: `CREATE EXTENSION vector`, all 24 tables (including a new `Memory` model) and HNSW indexes. Vectors fixed at 768 dimensions to match the embedding model. |
+| Seed did not match the schema | Seed rewritten. It refuses to run in production, needs `SEED_DEMO_PASSWORD`, and uses generic demo names (no real people). |
+| **The API could not start**: 4 dependency-injection errors and a missing Socket.io driver | Imported `AiModule` and `MemoryModule` where needed, exported `VectorStoreService`, and added `@nestjs/platform-socket.io`. Found by actually booting it. |
+| `PrismaService` logged "connected" without connecting | Real `SELECT 1` with retries |
+| The API hung forever at startup if Redis was down | Daily-job scheduling no longer blocks startup. Readiness reports Redis. |
+| Python maths pipeline: the service returned a hard-coded mock, `pipeline.py` was corrupted and `keza_theme.py` was empty | New standard-library `pipeline.py` (roots, turning point, axis, intercepts, SVG), called with `execFile`. Validated DTO. Empty file removed. |
+| No way to build or start the API | `build:api`, `start:api`, `db:*`, `typecheck`, `test:py` and `check` scripts. Multi-stage `Dockerfile` (non-root, Python, health check). `.dockerignore`. |
+| Health endpoint only said "ok" | `/api/health` (liveness) and `/api/health/ready` (database, pgvector and Redis, each with a timeout) |
+| AI upstream errors returned a generic 500 | 502 with a generic message. Details go to the server log only. |
+| Quiz cache matched on topic only, and a placeholder 384-zero vector was written | Matches on grade, difficulty and similarity. Writes real embeddings via SQL. |
+| `endSession` returned a fake "assessment completed" | Marks the session `ended`, owner only |
+| Live voice was a stub that looked like it worked | Reports "Live voice is not available yet." |
+| Dashboard said "All Topics Mastered – Great job!" to a learner with no data | Shows "No Progress Yet" until there is mastery data |
+| CI: none | `.github/workflows/ci.yml` (typecheck, tests, migrations against pgvector, builds, audit). Local only, not pushed. |
+
+## Tests
+
+| Before | After |
+| --- | --- |
+| `npm test`: 5 files, 18 tests. The back-end specs were excluded, and 3 of 4 were broken. | `npm test`: **13 files, 51 tests**, including back-end, agent and schema tests. Python: **9 tests**. |
+| No end-to-end run | API end-to-end script: **28 of 28 checks** against a real PostgreSQL engine. Browser sign-in checked. |

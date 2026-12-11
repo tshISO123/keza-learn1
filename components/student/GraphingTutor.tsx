@@ -383,7 +383,7 @@ export const GraphingTutor: React.FC<GraphingTutorProps> = ({ onBack, data }) =>
         if (navigator.share) {
             try {
                 await navigator.share({ title: 'My Graph', text: message });
-                logEngagement('graph_shared', { method: 'native', functions: plotCommands.length });
+                if (currentUser) logEngagement(currentUser.id, 0, 'graph_shared');
                 toast.success('Shared!', 'Graph sent successfully');
             } catch (err) {
                 console.log('Share cancelled');

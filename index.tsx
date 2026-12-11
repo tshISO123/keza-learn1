@@ -1,6 +1,9 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import './index.css';
+import { DEMO_MODE } from './core/config';
+import 'katex/dist/katex.min.css';
 import { initializeTutorHandlers } from './services/events/tutorHandlers';
 
 // Boot logic handlers
@@ -29,5 +32,10 @@ const root = createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <App />
+    {DEMO_MODE && (
+      <div role="status" className="fixed bottom-2 left-2 z-[9999] rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-black shadow">
+        Demo mode: sample data, not real students
+      </div>
+    )}
   </React.StrictMode>
 );

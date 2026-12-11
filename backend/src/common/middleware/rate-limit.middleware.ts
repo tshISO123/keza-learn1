@@ -1,6 +1,6 @@
 
 import { Injectable, NestMiddleware } from '@nestjs/common';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 
 @Injectable()
 export class RateLimitMiddleware implements NestMiddleware {

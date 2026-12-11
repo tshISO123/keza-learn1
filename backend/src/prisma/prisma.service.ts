@@ -1,7 +1,7 @@
 
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../generated/prisma';
+import { PrismaClient } from '../generated/prisma/client';
 
 function createPrismaAdapter() {
   const connectionString = process.env.DATABASE_URL;
@@ -19,7 +19,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor() {
     super({
-      // SCALABILITY: Log queries that take too long in dev to identify bottlenecks
       log: process.env.NODE_ENV === 'development' ? ['query', 'info', 'warn', 'error'] : ['error'],
       adapter: createPrismaAdapter(),
     });
@@ -27,13 +26,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   async onModuleInit() {
     await this.connectWithRetry();
-    await this.initializeExtensions();
   }
 
   async onModuleDestroy() {
     try {
-      // FIX: Cast to any to resolve TS error regarding $disconnect visibility
-      await (this as any).$disconnect();
+      await this.$disconnect();
       this.logger.log('Disconnected from database gracefully.');
     } catch (err: any) {
       this.logger.error('Error during database disconnection:', err.message);
@@ -42,13 +39,14 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   /**
    * Safe recursive connection with exponential backoff
-   * Critical for 100k+ users where DB might be momentarily busy during scaling events.
+   * Retries the initial connection, e.g. while the database container is still starting.
    */
   private async connectWithRetry(retries = 5, delay = 2000) {
     try {
-      // FIX: Cast to any to resolve TS error regarding $connect visibility
-      await (this as any).$connect();
-      this.logger.log('Successfully established link with PostgreSQL instance.');
+      await this.$connect();
+      // With a driver adapter $connect() is lazy, so run a real round trip.
+      await this.$queryRaw`SELECT 1`;
+      this.logger.log('Connected to PostgreSQL.');
     } catch (err: any) {
       if (retries > 0) {
         this.logger.warn(`Database connection failed. Retrying in ${delay}ms... (${retries} attempts left).`);
@@ -58,20 +56,6 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         this.logger.error('CRITICAL: Database connection failed after maximum retries. Application may be unstable.');
         throw err;
       }
-    }
-  }
-
-  /**
-   * Ensures the pgvector extension is active for student memory RAG.
-   */
-  private async initializeExtensions() {
-    try {
-      // Direct SQL to ensure the vector extension exists for our Unsupported("vector") fields
-      // FIX: Cast to any to resolve TS error regarding $executeRawUnsafe visibility
-      await (this as any).$executeRawUnsafe('CREATE EXTENSION IF NOT EXISTS vector;');
-      this.logger.log('Semantic Engine: pgvector extension verified.');
-    } catch (err: any) {
-      this.logger.error('Failed to initialize database extensions:', err.message);
     }
   }
 }

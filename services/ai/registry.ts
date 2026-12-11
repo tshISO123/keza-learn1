@@ -1,5 +1,6 @@
 
-import { FunctionDeclaration, Type } from "@google/genai";
+import { Type } from '../../core/ai/schemaType';
+import type { FunctionDeclaration } from '@google/genai';
 import { TOOLS } from "./tools";
 
 export interface SubjectConfig {

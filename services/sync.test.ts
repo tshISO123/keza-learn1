@@ -20,8 +20,8 @@ describe('SyncManager - Offline Resilience', () => {
 
         expect(processSpy).toHaveBeenCalledTimes(2);
         // Verify order by payload
-        expect(processSpy.mock.calls[0][0].payload.topic).toBe('A');
-        expect(processSpy.mock.calls[1][0].payload.topic).toBe('B');
+        expect((processSpy.mock.calls[0][0] as any).payload.topic).toBe('A');
+        expect((processSpy.mock.calls[1][0] as any).payload.topic).toBe('B');
     });
 
     it('should apply exponential backoff on failure', async () => {

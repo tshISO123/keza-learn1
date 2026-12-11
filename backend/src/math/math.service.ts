@@ -1,41 +1,49 @@
-
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { execFile } from 'child_process';
 import * as path from 'path';
 
-const execAsync = promisify(exec);
+export interface QuadraticResult {
+  equation: string;
+  discriminant: number;
+  nature: string;
+  real_roots: number[];
+  roots: string[];
+  vertex: [number, number];
+  axis_of_symmetry: string;
+  y_intercept: number;
+  opens: 'up' | 'down';
+  turning_point_type: 'minimum' | 'maximum';
+  svg: string;
+}
+
+/** Path to pipeline.py: env override, else next to this file (the build copies it into dist). */
+export const pipelinePath = () => process.env.MATH_PIPELINE_PATH || path.join(__dirname, 'pipeline.py');
+const pythonBin = () => process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
 
 @Injectable()
 export class MathService {
+  private readonly logger = new Logger(MathService.name);
+
   /**
-   * Spawns the Python symbolic pipeline.
-   * In production, this would call a pre-warmed Lambda or a microservice.
+   * Runs the Python quadratic pipeline. execFile passes the numbers as separate
+   * argv entries (no shell), with a timeout and an output cap.
    */
-  async processQuadratic(a: number, b: number, c: number) {
-    try {
-      // Fix: Cast process to any to resolve TS error regarding cwd visibility in some environments
-      const scriptPath = path.join((process as any).cwd(), 'src/math/pipeline.py');
-      
-      // In this environment, we simulate the Python output for reliability
-      // but the logic below shows how the real spawn works.
-      const mockResult = {
-          svg: `<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><path d="M 50 350 Q 200 50 350 350" fill="none" stroke="#2E67F6" stroke-width="3" /><circle cx="200" cy="50" r="5" fill="#10B981" /><text x="210" y="55" font-size="12" fill="#1E293B">TP (0, ${c})</text></svg>`,
-          metadata: {
-              roots: ["x = 2", "x = -2"],
-              vertex: [0, c],
-              y_intercept: c,
-              is_verified: true
-          }
-      };
-
-      // Real implementation would be:
-      // const { stdout } = await execAsync(`python3 ${scriptPath} ${a} ${b} ${c}`);
-      // return JSON.parse(stdout);
-
-      return mockResult;
-    } catch (error) {
-      throw new InternalServerErrorException('Python Execution Pipeline failed.');
-    }
+  processQuadratic(a: number, b: number, c: number): Promise<QuadraticResult> {
+    const args = [pipelinePath(), String(a), String(b), String(c)];
+    return new Promise((resolve, reject) => {
+      execFile(pythonBin(), args, { timeout: 5000, maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+        if (err) {
+          if ((err as any).code === 2) return reject(new BadRequestException(String(stderr).trim() || 'Invalid coefficients'));
+          this.logger.error(`Math pipeline failed: ${err.message}`);
+          return reject(new InternalServerErrorException('Maths pipeline is unavailable.'));
+        }
+        try {
+          resolve(JSON.parse(stdout));
+        } catch {
+          this.logger.error('Math pipeline returned invalid JSON');
+          reject(new InternalServerErrorException('Maths pipeline returned an invalid result.'));
+        }
+      });
+    });
   }
 }

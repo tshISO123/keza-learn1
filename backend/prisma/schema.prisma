@@ -71,6 +71,7 @@ model User {
   quizAttempts      QuizAttempt[]
   tutorFeedback     TutorFeedback[]
   tutorSessions     TutorSession[]
+  memories          Memory[]
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 }
@@ -436,7 +437,7 @@ model CachedQuiz {
   grade          String
   difficulty     String
   questions      Json
-  embedding      Unsupported("vector")?
+  embedding      Unsupported("vector(768)")?
   accessCount    Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -444,4 +445,18 @@ model CachedQuiz {
   @@index([organizationId])
   @@index([topic])
   @@index([grade])
+}
+
+/// Long-term tutor memory used for retrieval (RAG). Written and searched with raw SQL
+/// in VectorStoreService because Prisma cannot read/write vector columns directly.
+model Memory {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   String
+  vector    Unsupported("vector(768)")?
+  metadata  Json
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

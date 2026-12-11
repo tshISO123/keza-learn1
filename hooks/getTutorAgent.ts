@@ -3,7 +3,7 @@ let _TutorAgentCtor: any = null;
 export async function getTutorAgentCtor() {
     if (_TutorAgentCtor) return _TutorAgentCtor;
     try {
-        const mod = await import('../backend/src/tutor/tutor.agent');
+        const mod = await import('../agents/tutor.agent');
         _TutorAgentCtor = mod.TutorAgent;
         return _TutorAgentCtor;
     } catch (e) {
