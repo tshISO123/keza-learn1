@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: kezadb
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d kezadb"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://ci:ci-only-password@localhost:5432/kezadb?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: npm run db:generate
+      - name: Typecheck (web + API)
+        run: npm run typecheck
+      - name: Unit tests (web + API, incl. real Python pipeline)
+        run: npm test
+      - name: Python pipeline tests
+        run: python -m unittest discover -s backend/src/math -p "test_*.py"
+      - name: Apply migrations to a fresh pgvector database
+        run: npx prisma migrate deploy
+      - name: Build web app
+        run: npm run build
+      - name: Build API
+        run: npm run build:api
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true

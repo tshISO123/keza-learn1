@@ -18,6 +18,14 @@ export interface BoardPayload {
     // Interaction Props
     onObjectClick?: (id: string, label: string) => void;
     highlightedId?: string | null;
+    // Display options (graphing)
+    angleMode?: 'degrees' | 'radians';
+    showGrid?: boolean;
+    showAxes?: boolean;
+    showLabels?: boolean;
+    showCriticalPoints?: boolean;
+    /** Locks pan/drag on the board. */
+    isLocked?: boolean;
 }
 
 export const BOARD_RENDERERS: Record<string, React.FC<{ payload: BoardPayload }>> = {

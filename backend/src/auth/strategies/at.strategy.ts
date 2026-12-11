@@ -29,6 +29,12 @@ export class AtStrategy extends PassportStrategy(Strategy, 'jwt') {
         throw new UnauthorizedException('Session expired or revoked.');
     }
 
-    return payload; 
+    return {
+      ...payload,
+      orgId: user.organizationId,
+      organizationId: user.organizationId,
+      role: user.role,
+      isApproved: user.isApproved,
+    }; 
   }
 }

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Course, Subject, Module, ModuleItem, Announcement, Enrollment, PastPaper } from '../../types';
 import { MOCK_COURSES, MOCK_SUBJECTS } from '../../data/mockData';
+import { DEMO_MODE } from '../../core/config';
 import { api } from '../api';
 import { toast } from '../toast';
 import { getPlatformStorage } from '../../core/storage/adapter';
@@ -52,8 +53,8 @@ interface ContentState {
 export const useContentStore = create(
     persist<ContentState>(
         (set, get) => ({
-            courses: MOCK_COURSES || [],
-            subjects: MOCK_SUBJECTS || [],
+            courses: DEMO_MODE ? MOCK_COURSES : [],
+            subjects: DEMO_MODE ? MOCK_SUBJECTS : [],
             classTopics: ['Algebraic Expressions', 'Exponents', 'Number Patterns', 'Equations and Inequalities'],
             pastPapers: [], // Start clean
             hydratedItems: new Set(),

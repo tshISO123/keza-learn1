@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icons } from '../common/Icons';
-import { useStudentStore, useAuthStore } from '../../services/store';
+import { useAuthStore } from '../../services/store';
+import { toast } from '../../services/toast';
 import { InventoryItem, VoiceId } from '../../types';
 import { motion } from 'framer-motion';
 import { Button, Card, Typography, Badge } from '../common/DesignSystem';
@@ -18,7 +19,17 @@ const SHOP_ITEMS: InventoryItem[] = [
 
 export const AvatarShop = ({ onClose }: { onClose: () => void }) => {
     const { currentUser, updateCurrentUser } = useAuthStore();
-    const { purchaseItem } = useStudentStore();
+    // Coins and inventory are client-side gamification state (not stored on the server).
+    const purchaseItem = (item: InventoryItem): boolean => {
+        const coins = currentUser?.kezaCoins || 0;
+        if (ownedItems.includes(item.id)) return false;
+        if (coins < item.cost) {
+            toast.error("Not enough coins", `You need ${item.cost - coins} more.`);
+            return false;
+        }
+        updateCurrentUser({ kezaCoins: coins - item.cost, inventory: [...ownedItems, item.id] });
+        return true;
+    };
     const ownedItems = currentUser?.inventory || [];
     const unlockedVoices = currentUser?.unlockedVoices || ['Kore'];
     const activeVoice = currentUser?.activeVoice || 'Kore';

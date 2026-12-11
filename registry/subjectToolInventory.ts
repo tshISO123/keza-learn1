@@ -1,4 +1,4 @@
-import { FunctionDeclaration } from "@google/genai";
+import type { FunctionDeclaration } from '@google/genai';
 import { TOOLS } from "../services/ai/tools";
 
 export interface SubjectToolInventoryItem {

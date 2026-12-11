@@ -1,5 +1,5 @@
 
-import { ForbiddenException, Injectable, BadRequestException } from '@nestjs/common';
+import { ForbiddenException, Injectable, BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthDto, RegisterDto, Role } from './dto/auth.dto';
 import * as argon2 from 'argon2';
@@ -9,6 +9,8 @@ import * as crypto from 'crypto';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
@@ -20,7 +22,7 @@ export class AuthService {
     if (!dto.email || !dto.email.includes('@')) {
         throw new BadRequestException('Invalid email address provided.');
     }
-    if (!dto.password || dto.password.length < 6) {
+    if (!dto.password || dto.password.length < 10) {
         throw new BadRequestException('Password does not meet complexity requirements.');
     }
 
@@ -42,11 +44,15 @@ export class AuthService {
         } else {
             // Optional: throw error if code is invalid, or just proceed without link
             // For better UX, we'll just ignore invalid codes in MVP but log it
-            console.warn(`Invalid school code used: ${dto.schoolCode}`);
+            this.logger.warn('Signup used an unknown school code.');
         }
     }
 
-    // Approval Logic: Teachers and Headmasters need approval
+    // ADMIN can never be self-assigned (also rejected by RegisterDto validation).
+    if (dto.role === Role.ADMIN) {
+        throw new BadRequestException('This role cannot be self-assigned.');
+    }
+    // Staff roles need approval before they can sign in.
     const needsApproval = dto.role === Role.TEACHER || dto.role === Role.HEADMASTER;
     const isApproved = !needsApproval;
 
@@ -65,10 +71,9 @@ export class AuthService {
       },
     });
 
-    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent);
+    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent, user.organizationId);
     await this.updateRtHash(user.id, tokens.refresh_token);
 
-    this.sendVerificationEmail(user.email);
 
     return tokens;
   }
@@ -91,7 +96,7 @@ export class AuthService {
        throw new ForbiddenException('Account pending approval from administration.');
     }
 
-    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent);
+    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent, user.organizationId);
     await this.updateRtHash(user.id, tokens.refresh_token);
     return tokens;
   }
@@ -133,7 +138,7 @@ export class AuthService {
         throw new ForbiddenException('Access Denied - Token Reuse Detected');
     }
 
-    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent);
+    const tokens = await this.getTokens(user.id, user.email, user.role, ip, userAgent, user.organizationId);
     await this.updateRtHash(user.id, tokens.refresh_token);
     return tokens;
   }
@@ -149,9 +154,9 @@ export class AuthService {
     });
   }
 
-  async getTokens(userId: string, email: string, role: string, ip: string, userAgent: string) {
+  async getTokens(userId: string, email: string, role: string, ip: string, userAgent: string, orgId: string | null = null) {
     const deviceHash = this.generateDeviceHash(ip, userAgent);
-    const payload = { sub: userId, email, role, deviceHash };
+    const payload = { sub: userId, email, role, deviceHash, orgId, organizationId: orgId };
 
     const [at, rt] = await Promise.all([
       this.jwtService.signAsync(
@@ -174,7 +179,13 @@ export class AuthService {
           .digest('hex');
   }
 
-  private sendVerificationEmail(email: string) {
-    console.log(`Sending verification email to ${email}...`);
+  /** Public profile for the signed-in user. Never returns password or token hashes. */
+  async getProfile(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, name: true, role: true, grade: true, subject: true, organizationId: true, isSchoolLinked: true, isApproved: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return user;
   }
 }

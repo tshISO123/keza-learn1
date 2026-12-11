@@ -1,3 +1,5 @@
+import { api } from './api';
+
 export interface YouTubeVideo {
     id: string;
     title: string;
@@ -12,52 +14,21 @@ export interface VideoDetails {
     thumbnail: string;
 }
 
+// Lookups go through the backend (/api/media/youtube/*) so the YouTube key stays server-side.
 export const searchYouTube = async (query: string): Promise<YouTubeVideo[]> => {
   if (!query) return [];
   try {
-    const response = await fetch(
-      `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=5&q=${encodeURIComponent(
-        query
-      )}&type=video&key=${process.env.API_KEY}`
-    );
-    
-    if (!response.ok) return [];
-
-    const data = await response.json();
-    if (data.items) {
-        return data.items.map((item: any) => ({
-            id: item.id.videoId,
-            title: item.snippet.title,
-            thumbnail: item.snippet.thumbnails.high.url || item.snippet.thumbnails.default.url,
-            channel: item.snippet.channelTitle,
-            description: item.snippet.description
-        }));
-    }
-    return [];
-  } catch (error) {
+    const items = await api.media.searchYouTube(query);
+    return Array.isArray(items) ? items : [];
+  } catch {
     return [];
   }
 };
 
 export const getVideoDetails = async (videoId: string): Promise<VideoDetails | null> => {
-    try {
-        const response = await fetch(
-            `https://www.googleapis.com/youtube/v3/videos?part=snippet,status&id=${videoId}&key=${process.env.API_KEY}`
-        );
-
-        if (!response.ok) return null;
-
-        const data = await response.json();
-        if (data.items && data.items.length > 0) {
-            const item = data.items[0];
-            return {
-                isEmbeddable: item.status.embeddable,
-                title: item.snippet.title,
-                thumbnail: item.snippet.thumbnails?.maxres?.url || item.snippet.thumbnails?.high?.url || item.snippet.thumbnails?.default?.url
-            };
-        }
-        return null;
-    } catch (error) {
-        return null;
-    }
+  try {
+    return (await api.media.getYouTubeVideo(videoId)) || null;
+  } catch {
+    return null;
+  }
 };

@@ -1,3 +1,7 @@
+> **NOTE.** The token-saving percentages below (for example "90%+" and "66%") are design-time estimates. They were not measured, and no cost or token benchmark exists in this repository.
+
+---
+
 # Quiz System Implementation: Complete Guide
 
 ## Overview

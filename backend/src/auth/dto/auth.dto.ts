@@ -1,5 +1,5 @@
 
-import { IsEmail, IsNotEmpty, IsString, MinLength, MaxLength, IsEnum, IsOptional, IsBoolean } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MinLength, MaxLength, IsIn, IsOptional, IsBoolean } from 'class-validator';
 
 export enum Role {
   STUDENT = 'STUDENT',
@@ -16,12 +16,19 @@ export class AuthDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(6, { message: 'Password must be at least 6 characters long' })
-  @MaxLength(32, { message: 'Password too long' })
+  @MaxLength(128, { message: 'Password too long' })
   password: string;
 }
 
+/** Roles a person may request when signing up. ADMIN is never self-assignable. */
+export const SELF_REGISTER_ROLES = [Role.STUDENT, Role.PARENT, Role.TEACHER, Role.HEADMASTER] as const;
+
 export class RegisterDto extends AuthDto {
+  @IsString()
+  @MinLength(10, { message: 'Password must be at least 10 characters long' })
+  @MaxLength(128, { message: 'Password too long' })
+  declare password: string;
+
   @IsString()
   @IsNotEmpty()
   @MinLength(2)
@@ -29,7 +36,7 @@ export class RegisterDto extends AuthDto {
   name: string;
 
   @IsOptional()
-  @IsEnum(Role)
+  @IsIn(SELF_REGISTER_ROLES, { message: 'Role must be STUDENT, PARENT, TEACHER or HEADMASTER' })
   role?: Role;
 
   @IsOptional()

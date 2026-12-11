@@ -9,6 +9,9 @@ import { SanitizerService } from './sanitizer.service';
 import { PrismaService } from '../prisma/prisma.service';
 import * as crypto from 'crypto';
 
+export const EMBEDDING_MODEL = 'gemini-embedding-001';
+export const EMBEDDING_DIMENSIONS = 768;
+
 @Injectable()
 export class AiService {
   private ai: GoogleGenAI;
@@ -37,7 +40,7 @@ export class AiService {
 
       // 2. Search Vector DB for cached quizzes
       // Note: We use a high threshold (0.05 distance) because we want near-exact matches on topic
-      const cached = await this.searchCachedQuizzes(embedding, 0.05);
+      const cached = await this.searchCachedQuizzes(embedding, 0.05, grade, difficulty);
 
       if (cached) {
           this.logger.log(`[Cost Saver] Serving cached quiz for "${topic}"`);
@@ -61,39 +64,43 @@ export class AiService {
 
       // 4. Save to Vector Store for future savings
       if (questions.length > 0) {
-          await this.saveQuizToCache(topic, grade, embedding, questions);
+          await this.saveQuizToCache(topic, grade, difficulty, embedding, questions);
       }
 
       return questions;
   }
 
-  private async searchCachedQuizzes(vector: number[], threshold: number) {
+  /** Nearest cached quiz for the same grade and difficulty, if similar enough. */
+  private async searchCachedQuizzes(vector: number[], threshold: number, grade: string, difficulty: string) {
       if (!vector.length) return null;
       try {
           const vectorStr = `[${vector.join(',')}]`;
-          const result: any[] = await (this.prisma as any).$queryRawUnsafe(
-              `SELECT questions, 1 - (embedding <=> $1::vector) as score 
-               FROM "CachedQuiz" 
-               WHERE (1 - (embedding <=> $1::vector)) > $2
-               ORDER BY score DESC LIMIT 1`,
-               vectorStr, 1 - threshold
-          );
+          const minScore = 1 - threshold;
+          const result = await this.prisma.$queryRaw<{ questions: any; score: number }[]>`
+              SELECT questions, 1 - (embedding <=> ${vectorStr}::vector) AS score
+              FROM "CachedQuiz"
+              WHERE embedding IS NOT NULL
+                AND grade = ${grade}
+                AND difficulty = ${difficulty}
+                AND 1 - (embedding <=> ${vectorStr}::vector) > ${minScore}
+              ORDER BY embedding <=> ${vectorStr}::vector
+              LIMIT 1`;
           return result[0] || null;
       } catch (e) {
+          this.logger.warn(`Cached quiz search failed: ${(e as Error).message}`);
           return null;
       }
   }
 
-  private async saveQuizToCache(topic: string, grade: string, vector: number[], questions: any) {
+  private async saveQuizToCache(topic: string, grade: string, difficulty: string, vector: number[], questions: any) {
+      if (!vector.length) return;
       try {
           const vectorStr = `[${vector.join(',')}]`;
-          await (this.prisma as any).$executeRawUnsafe(
-              `INSERT INTO "CachedQuiz" (id, topic, grade, embedding, questions)
-               VALUES (gen_random_uuid(), $1, $2, $3::vector, $4)`,
-               topic, grade, vectorStr, JSON.stringify(questions)
-          );
+          await this.prisma.$executeRaw`
+              INSERT INTO "CachedQuiz" ("id", "topic", "grade", "difficulty", "embedding", "questions", "updatedAt")
+              VALUES (gen_random_uuid(), ${topic}, ${grade}, ${difficulty}, ${vectorStr}::vector, ${JSON.stringify(questions)}::jsonb, now())`;
       } catch (e) {
-          this.logger.error("Failed to cache quiz", e);
+          this.logger.error(`Failed to cache quiz: ${(e as Error).message}`);
       }
   }
 
@@ -184,11 +191,16 @@ export class AiService {
 
   async getEmbedding(text: string): Promise<number[]> {
     try {
+        // 768 dimensions to match the vector(768) columns in the schema.
         const response = await this.ai.models.embedContent({
-            model: 'text-embedding-004',
-            contents: [{ parts: [{ text: this.sanitizer.redact(text) }] }]
+            model: EMBEDDING_MODEL,
+            contents: [{ parts: [{ text: this.sanitizer.redact(text) }] }],
+            config: { outputDimensionality: EMBEDDING_DIMENSIONS },
         } as any);
         return (response as any).embeddings?.[0]?.values || [];
-    } catch { return []; }
+    } catch (e) {
+        this.logger.warn(`Embedding failed; semantic features skipped: ${(e as Error).message}`);
+        return [];
+    }
   }
 }

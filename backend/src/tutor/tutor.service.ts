@@ -22,28 +22,28 @@ export class TutorService {
     private memoryService: MemoryService
   ) {}
 
-  async startSession(userId: string, dto: StartSessionDto) {
+    async startSession(userId: string, dto: StartSessionDto, organizationId?: string | null) {
     const recentThreshold = new Date(Date.now() - 30 * 60 * 1000);
     
     const existingSession = await (this.prisma as any).tutorSession.findFirst({
-        where: { userId, topic: dto.topic, createdAt: { gte: recentThreshold } },
+                where: { userId, topic: dto.topic, createdAt: { gte: recentThreshold }, ...(organizationId ? { organizationId } : {}) },
         orderBy: { createdAt: 'desc' }
     });
 
     if (existingSession) return { sessionId: existingSession.id, isResumed: true };
 
-    const session = await (this.prisma as any).tutorSession.create({ data: { userId, topic: dto.topic } });
-    const response = await this.generateTutorResponse(session.id, userId, dto.topic, "Session Started");
+        const session = await (this.prisma as any).tutorSession.create({ data: { userId, topic: dto.topic, ...(organizationId ? { organizationId } : {}) } });
+        const response = await this.generateTutorResponse(session.id, userId, dto.topic, "Session Started", false, organizationId);
     return { sessionId: session.id, response, isResumed: false };
   }
 
-  async processUserMessage(userId: string, sessionId: string, content: string, bypassCache: boolean = false) {
-    const session = await (this.prisma as any).tutorSession.findUnique({ where: { id: sessionId } });
+    async processUserMessage(userId: string, sessionId: string, content: string, bypassCache: boolean = false, organizationId?: string | null) {
+        const session = await (this.prisma as any).tutorSession.findFirst({ where: { id: sessionId, ...(organizationId ? { organizationId } : {}) } });
     if (!session) throw new NotFoundException('Session not found.');
     if (session.userId !== userId) throw new ForbiddenException('Access denied.');
 
     await (this.prisma as any).tutorMessage.create({ data: { sessionId, role: 'user', content } });
-    return await this.generateTutorResponse(sessionId, userId, session.topic, content, bypassCache);
+        return await this.generateTutorResponse(sessionId, userId, session.topic, content, bypassCache, organizationId);
   }
 
   // --- TOKEN SAVER: Heuristic Guardrail ---
@@ -73,7 +73,8 @@ export class TutorService {
     userId: string, 
     topic: string, 
     lastUserMessage: string,
-    bypassCache: boolean = false
+        bypassCache: boolean = false,
+        organizationId?: string | null
   ) {
     // 1. Check Phatic Guardrail (Free Response)
     const phatic = this.checkPhaticResponses(lastUserMessage);
@@ -85,8 +86,8 @@ export class TutorService {
 
     // 2. Fetch User Context & Progress
     const [progress, teacherOverride, longTermMemory, history, user] = await Promise.all([
-        this.progressService.getStudentProgress(userId),
-        (this.prisma as any).tutorFeedback.findFirst({ where: { userId, helpful: false }, orderBy: { createdAt: 'desc' } }),
+        this.progressService.getStudentProgress(userId, organizationId),
+        (this.prisma as any).tutorFeedback.findFirst({ where: { userId, helpful: false, ...(organizationId ? { organizationId } : {}) }, orderBy: { createdAt: 'desc' } }),
         this.memoryService.getRelevantContext(userId, topic, lastUserMessage),
         (this.prisma as any).tutorMessage.findMany({ where: { sessionId }, orderBy: { timestamp: 'asc' }, take: 12 }),
         (this.prisma as any).user.findUnique({ where: { id: userId } })
@@ -139,7 +140,7 @@ export class TutorService {
 
     // 5. Generate
     const result = await this.aiService.generateSafeResponse(
-        'org_default',
+        organizationId ?? 'org_default',
         userId,
         this.model,
         { 
@@ -160,8 +161,8 @@ export class TutorService {
     try { return JSON.parse(responseText); } catch { return [{ type: 'explanation', content: responseText }]; }
   }
 
-  async archiveSession(userId: string, sessionId: string, messages: any[]) {
-      const session = await (this.prisma as any).tutorSession.findUnique({ where: { id: sessionId } });
+  async archiveSession(userId: string, sessionId: string, messages: any[], organizationId?: string | null) {
+      const session = await (this.prisma as any).tutorSession.findFirst({ where: { id: sessionId, ...(organizationId ? { organizationId } : {}) } });
       if (!session || session.userId !== userId) {
           throw new ForbiddenException("Invalid session");
       }
@@ -183,61 +184,19 @@ export class TutorService {
    * NEW: End session with post-session assessment
    * Called ONCE when student exits the tutor
    * 
-   * 1. Collects final session data (hardcoded, no AI during)
-   * 2. AI assesses the complete session (once, cheaper)
-   * 3. Submits evidence based on assessment result
-   * 4. Updates student mastery
+   * Marks the session as ended. Post-session AI assessment is not implemented yet.
    */
-  async endSession(userId: string, sessionId: string, objectiveId?: string) {
-      const session = await (this.prisma as any).tutorSession.findUnique({ where: { id: sessionId } });
+  async endSession(userId: string, sessionId: string, objectiveId?: string, organizationId?: string | null) {
+      const session = await (this.prisma as any).tutorSession.findFirst({ where: { id: sessionId, ...(organizationId ? { organizationId } : {}) } });
       if (!session || session.userId !== userId) {
           throw new ForbiddenException('Invalid session');
       }
 
-      try {
-          // Get the agent instance for this session (TODO: retrieve from session store if not cached)
-          // For now, we document the flow and the agent would be called:
-          // const { collectedData, assessment } = await this.tutorAgent.endSession(objective);
+      await (this.prisma as any).tutorSession.update({
+          where: { id: sessionId },
+          data: { status: 'ended' },
+      });
 
-          // In a real implementation:
-          // 1. Store collected data
-          // await (this.prisma as any).sessionData.create({
-          //     data: {
-          //         sessionId,
-          //         userId,
-          //         collectedDataPoints: collectedData.collectedDataPoints,
-          //         engagement: collectedData.engagement
-          //     }
-          // });
-
-          // 2. If assessment returned, submit evidence
-          // if (assessment && assessment.achieved && assessment.confidenceScore > 0.3) {
-          //     const studentStore = useStudentStore.getState();
-          //     studentStore.submitEvidence(userId, session.topic, {
-          //         objectiveId: assessment.objectiveId,
-          //         type: 'session_completion',
-          //         confidenceScore: assessment.confidenceScore,
-          //         context: assessment.reasoning
-          //     });
-          // }
-
-          // 3. Update session with assessment
-          // await (this.prisma as any).tutorSession.update({
-          //     where: { id: sessionId },
-          //     data: {
-          //         endedAt: new Date(),
-          //         assessment: assessment
-          //     }
-          // });
-
-          return {
-              success: true,
-              sessionId,
-              message: 'Session ended and assessment completed'
-          };
-      } catch (error) {
-          this.logger.error('Failed to end session:', error);
-          throw error;
-      }
+      return { success: true, sessionId, status: 'ended' };
   }
 }

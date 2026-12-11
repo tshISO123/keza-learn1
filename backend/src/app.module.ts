@@ -6,6 +6,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { CacheModule } from '@nestjs/cache-manager';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
+import { validateEnv } from './config/env';
 
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
@@ -29,10 +30,10 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     ServeStaticModule.forRoot({
-      rootPath: join((process as any).cwd(), 'client'), 
-      exclude: ['/api/(.*)'],
+      rootPath: join(process.cwd(), 'client'),
+      exclude: ['/api/{*path}'],
     }),
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }]),
     CacheModule.register({ isGlobal: true, ttl: 60000, max: 1000 }),
@@ -59,8 +60,8 @@ import { LoggerMiddleware } from './common/middleware/logger.middleware';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(LoggerMiddleware).forRoutes('*');
-    consumer.apply(SecurityMiddleware).forRoutes('*');
+    consumer.apply(LoggerMiddleware).forRoutes('{*path}');
+    consumer.apply(SecurityMiddleware).forRoutes('{*path}');
     consumer.apply(RateLimitMiddleware).forRoutes('api');
   }
 }

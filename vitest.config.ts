@@ -19,7 +19,9 @@ export default defineConfig({
       'core/**/*.{test,spec}.{ts,tsx,js,jsx}',
       'services/**/*.{test,spec}.{ts,tsx,js,jsx}',
       'components/**/*.{test,spec}.{ts,tsx,js,jsx}',
-      'hooks/**/*.{test,spec}.{ts,tsx,js,jsx}'
+      'hooks/**/*.{test,spec}.{ts,tsx,js,jsx}',
+      'agents/**/*.{test,spec}.{ts,tsx}',
+      'backend/src/**/*.{test,spec}.ts'
     ],
     exclude: ['e2e/**', '**/e2e/**', 'test-results/**', 'node_modules/**'],
     setupFiles: ['test/setup-vitest.ts'],

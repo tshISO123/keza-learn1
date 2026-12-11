@@ -15,124 +15,19 @@
     <meta name="apple-mobile-web-app-title" content="Keza Learn">
     <link rel="apple-touch-icon" href="logo192.png">
 
-    <script src="https://cdn.tailwindcss.com"></script>
     
     <!-- Fonts: Outfit (Display), Inter (Body), and Playfair Display (Editorial/Notes) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
     
-    <!-- KaTeX for LaTeX rendering -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
 
     <script>
-      // POLYFILL: Ensure process.env exists in the browser to prevent crashes in libraries
-      window.process = {
-        env: {
-          NODE_ENV: '%MODE%',
-          // If you have a specific API key variable name expected by your SDK, ensure it's mapped here if not handled by the build tool.
-          // Note: Actual secrets should be injected by the build system or server.
-        }
-      };
-
+      // Apply the saved theme before first paint to avoid a flash.
       if (localStorage.getItem('keza-theme') === 'dark') {
         document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            fontFamily: {
-              sans: ['"Inter"', 'sans-serif'],
-              display: ['"Outfit"', 'sans-serif'],
-              serif: ['"Playfair Display"', 'serif'],
-            },
-            colors: {
-              keza: {
-                primary: {
-                  50: '#F0F5FF', 100: '#E0EAFF', 200: '#C2D6FF', 300: '#94B8FF', 400: '#5C91FC', 
-                  500: '#2E67F6', 600: '#1A4ED8', 700: '#173DB6', 800: '#183391', 900: '#172C73', 950: '#101B45',
-                },
-                secondary: { 50: '#ECFDF5', 100: '#D1FAE5', 500: '#10B981', 600: '#059669', 900: '#064E3B' },
-                accent: { gold: '#FACC15', sand: '#FFFDF5' },
-                neutral: {
-                  50: '#F8FAFC', 100: '#F1F5F9', 200: '#E2E8F0', 300: '#CBD5E1', 400: '#94A3B8',
-                  500: '#64748B', 600: '#475569', 700: '#334155', 800: '#1F1F23', 900: '#151518', 950: '#0E0E10',
-                },
-                dark: { bg: '#121214', surface: '#1A1A1D', surfaceHighlight: '#242428', border: 'rgba(255, 255, 255, 0.08)' }
-              }
-            },
-            boxShadow: {
-              'soft': '0 4px 20px -2px rgba(15, 23, 42, 0.05)',
-              'glow': '0 0 20px rgba(46, 103, 246, 0.4)',
-              'textbook': '0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.05)'
-            }
-          }
-        }
       }
     </script>
-  <script type="importmap">
-{
-  "imports": {
-    "react/": "https://esm.sh/react@^19.2.3/",
-    "react": "https://esm.sh/react@^19.2.3",
-    "lucide-react": "https://esm.sh/lucide-react@^0.562.0",
-    "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.2",
-    "@google/genai": "https://esm.sh/@google/genai@^1.37.0",
-    "recharts": "https://esm.sh/recharts@^3.6.0",
-    "framer-motion": "https://esm.sh/framer-motion@^12.27.2",
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
-    "@nestjs/common": "https://esm.sh/@nestjs/common@^11.1.12",
-    "socket.io": "https://esm.sh/socket.io@^4.8.3",
-    "zustand": "https://esm.sh/zustand@^5.0.10",
-    "zustand/": "https://esm.sh/zustand@^5.0.10/",
-    "vite": "https://esm.sh/vite@^7.3.1",
-    "react-window": "https://esm.sh/react-window@^2.2.5",
-    "path": "https://esm.sh/path@^0.12.7",
-    "express": "https://esm.sh/express@^5.2.1",
-    "zod": "https://esm.sh/zod@^4.3.5",
-    "socket.io-client": "https://esm.sh/socket.io-client@^4.8.3",
-    "buffer": "https://esm.sh/buffer@^6.0.3",
-    "@prisma/client": "https://esm.sh/@prisma/client@^7.2.0",
-    "vitest": "https://esm.sh/vitest@^4.0.17",
-    "vitest/": "https://esm.sh/vitest@^4.0.17/",
-    "url": "https://esm.sh/url@^0.11.4",
-    "uuid": "https://esm.sh/uuid@^13.0.0",
-    "util": "https://esm.sh/util@^0.12.5",
-    "crypto": "https://esm.sh/crypto@^1.0.1",
-    "child_process": "https://esm.sh/child_process@^1.0.2",
-    "dompurify": "https://esm.sh/dompurify@^3.3.1",
-    "@nestjs/jwt": "https://esm.sh/@nestjs/jwt@^11.0.2",
-    "reflect-metadata": "https://esm.sh/reflect-metadata@^0.2.2",
-    "express-rate-limit": "https://esm.sh/express-rate-limit@^8.2.1",
-    "class-validator": "https://esm.sh/class-validator@^0.14.3",
-    "@nestjs/websockets": "https://esm.sh/@nestjs/websockets@^11.1.12",
-    "bullmq": "https://esm.sh/bullmq@^5.66.5",
-    "passport-jwt": "https://esm.sh/passport-jwt@^4.0.1",
-    "fake-indexeddb/": "https://esm.sh/fake-indexeddb@^6.2.5/",
-    "@aws-sdk/client-s3": "https://esm.sh/@aws-sdk/client-s3@^3.971.0",
-    "cache-manager": "https://esm.sh/cache-manager@^7.2.8",
-    "@nestjs/core": "https://esm.sh/@nestjs/core@^11.1.12",
-    "@nestjs/bullmq": "https://esm.sh/@nestjs/bullmq@^11.0.4",
-    "@nestjs/platform-express": "https://esm.sh/@nestjs/platform-express@^11.1.12",
-    "argon2": "https://esm.sh/argon2@^0.44.0",
-    "@nestjs/config": "https://esm.sh/@nestjs/config@^4.0.2",
-    "@playwright/test": "https://esm.sh/@playwright/test@^1.57.0",
-    "@nestjs/passport": "https://esm.sh/@nestjs/passport@^11.0.5",
-    "@nestjs/serve-static": "https://esm.sh/@nestjs/serve-static@^5.0.4",
-    "@nestjs/testing": "https://esm.sh/@nestjs/testing@^11.1.12",
-    "@nestjs/cache-manager": "https://esm.sh/@nestjs/cache-manager@^3.1.0",
-    "class-transformer": "https://esm.sh/class-transformer@^0.5.1",
-    "@nestjs/throttler": "https://esm.sh/@nestjs/throttler@^6.5.0"
-  }
-}
-</script>
-<link rel="stylesheet" href="/index.css">
 </head>
   <body class="antialiased selection:bg-keza-primary-500 selection:text-white pb-safe pt-top-safe">
     <div id="root"></div>

@@ -13,6 +13,8 @@ export interface ActionProposal {
         toolName: string;
         parameters: any;
     }[];
+    /** Optional sub-steps proposed by the multi-agent orchestrator. */
+    subgoals?: string[];
 }
 
 export interface SelectionResult {

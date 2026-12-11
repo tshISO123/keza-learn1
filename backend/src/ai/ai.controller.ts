@@ -4,6 +4,7 @@ import { AiService } from './ai.service';
 import { AtGuard } from '../common/guards/at.guard';
 import { GetCurrentUser } from '../common/decorators/get-current-user.decorator';
 import { Throttle } from '@nestjs/throttler';
+import { resolveOrganizationId } from '../common/tenant/tenant.util';
 
 @Controller('ai')
 @UseGuards(AtGuard)
@@ -23,7 +24,7 @@ export class AiController {
     
     // We use the new Cost-Saving Cache method
     return this.aiService.generateCachedQuiz(
-        user.orgId || 'free-tier', 
+      resolveOrganizationId(user, 'free-tier') || 'free-tier', 
         userId, 
         dto.topic, 
         dto.grade, 

@@ -6,7 +6,7 @@ import { PROMPTS } from "./prompts";
 import * as SCHEMAS from "./schemas";
 import { CoreMessage } from "../../core/ai/types";
 import { ChatWidgetPrompts } from "./prompts/chatWidget";
-import { Content, GenerateContentResponse, FunctionDeclaration } from "@google/genai";
+import type { Content, GenerateContentResponse, FunctionDeclaration } from '@google/genai';
 import { TOOLS } from "./tools";
 
 class AIManager {
@@ -17,20 +17,13 @@ class AIManager {
     private liveSession: any = null;
 
     constructor() {
-        const hasApiKey = !!process.env.API_KEY;
-
+        // Gemini is reached through the authenticated backend proxy, so it is
+        // always registered; the local rule-based provider stays as a fallback.
         this.providers = {
+            'gemini': new GeminiProvider(),
             'local': new LocalProvider()
         };
 
-        if (hasApiKey) {
-            try {
-                this.providers['gemini'] = new GeminiProvider();
-            } catch (error) {
-                console.warn('[AI Manager] Gemini provider unavailable, using local fallback.');
-            }
-        }
-        
         // Default to Gemini if available, otherwise Local
         this.currentProvider = this.providers['gemini'] || this.providers['local'];
     }

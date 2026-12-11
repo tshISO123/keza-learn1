@@ -217,7 +217,7 @@ export const ChatWidget = () => {
               setIsLiveSession(true);
           } catch (e) {
               console.error(e);
-              toast.error("Voice Error", "Check permissions or network.");
+              toast.error("Voice unavailable", (e as Error)?.message || "Check permissions or network.");
               setIsLiveSession(false);
           }
       }

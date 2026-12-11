@@ -14,6 +14,7 @@ export interface DailySummaryBlock {
 }
 
 export interface DailyStudentSummary {
+  organizationId?: string | null;
   dateKey: string;
   studentId: string;
   grade?: string;
@@ -29,6 +30,7 @@ export interface DailyStudentSummary {
 }
 
 export interface DailyGradeSummary {
+  organizationId?: string | null;
   dateKey: string;
   grade: string;
   stats: {
@@ -45,6 +47,7 @@ export interface DailyAssessmentOptions {
   grade?: string;
   studentId?: string;
   timeZone?: string;
+  organizationId?: string | null;
 }
 
 export const dailySummaryCacheKeyForStudent = (studentId: string, dateKey: string) =>
@@ -115,11 +118,12 @@ const buildSummaryFallback = (stats: { lessonsCompleted: number; quizAverage: nu
 const summarizeWithAi = async (
   aiService: AiService,
   prompt: string,
-  fallback: DailySummaryBlock
+  fallback: DailySummaryBlock,
+  organizationId?: string | null
 ): Promise<DailySummaryBlock> => {
   try {
     const response = await aiService.generateSafeResponse(
-      'org_default',
+      organizationId ?? 'org_default',
       'daily_assessor',
       'gemini-3-flash-preview',
       { responseMimeType: 'application/json', maxOutputTokens: 600 },
@@ -145,23 +149,51 @@ const persistStudentSummary = async (
   summary: DailyStudentSummary
 ) => {
   try {
-    await (prisma as any).dailyStudentSummary.upsert({
-      where: { studentId_dateKey: { studentId: summary.studentId, dateKey: summary.dateKey } },
-      update: {
-        grade: summary.grade,
-        mastery: summary.masteryScore,
-        skills: summary.skills,
-        stats: summary.stats,
-        summary: summary.summary
-      },
-      create: {
+    const data = {
+      grade: summary.grade,
+      mastery: summary.masteryScore,
+      skills: summary.skills,
+      stats: summary.stats,
+      summary: summary.summary,
+      organizationId: summary.organizationId ?? null
+    };
+
+    if (summary.organizationId) {
+      await (prisma as any).dailyStudentSummary.upsert({
+        where: {
+          organizationId_studentId_dateKey: {
+            organizationId: summary.organizationId,
+            studentId: summary.studentId,
+            dateKey: summary.dateKey
+          }
+        },
+        update: data,
+        create: {
+          dateKey: summary.dateKey,
+          studentId: summary.studentId,
+          ...data
+        }
+      });
+      return;
+    }
+
+    const existing = await (prisma as any).dailyStudentSummary.findFirst({
+      where: { studentId: summary.studentId, dateKey: summary.dateKey }
+    });
+
+    if (existing) {
+      await (prisma as any).dailyStudentSummary.update({
+        where: { id: existing.id },
+        data
+      });
+      return;
+    }
+
+    await (prisma as any).dailyStudentSummary.create({
+      data: {
         dateKey: summary.dateKey,
         studentId: summary.studentId,
-        grade: summary.grade,
-        mastery: summary.masteryScore,
-        skills: summary.skills,
-        stats: summary.stats,
-        summary: summary.summary
+        ...data
       }
     });
   } catch {
@@ -174,17 +206,48 @@ const persistGradeSummary = async (
   summary: DailyGradeSummary
 ) => {
   try {
-    await (prisma as any).dailyGradeSummary.upsert({
-      where: { grade_dateKey: { grade: summary.grade, dateKey: summary.dateKey } },
-      update: {
-        stats: summary.stats,
-        summary: summary.summary
-      },
-      create: {
+    const data = {
+      stats: summary.stats,
+      summary: summary.summary,
+      organizationId: summary.organizationId ?? null
+    };
+
+    if (summary.organizationId) {
+      await (prisma as any).dailyGradeSummary.upsert({
+        where: {
+          organizationId_grade_dateKey: {
+            organizationId: summary.organizationId,
+            grade: summary.grade,
+            dateKey: summary.dateKey
+          }
+        },
+        update: data,
+        create: {
+          dateKey: summary.dateKey,
+          grade: summary.grade,
+          ...data
+        }
+      });
+      return;
+    }
+
+    const existing = await (prisma as any).dailyGradeSummary.findFirst({
+      where: { grade: summary.grade, dateKey: summary.dateKey }
+    });
+
+    if (existing) {
+      await (prisma as any).dailyGradeSummary.update({
+        where: { id: existing.id },
+        data
+      });
+      return;
+    }
+
+    await (prisma as any).dailyGradeSummary.create({
+      data: {
         dateKey: summary.dateKey,
         grade: summary.grade,
-        stats: summary.stats,
-        summary: summary.summary
+        ...data
       }
     });
   } catch {
@@ -195,34 +258,34 @@ const persistGradeSummary = async (
 export const buildDailyStudentSummary = async (
   prisma: PrismaService,
   aiService: AiService,
-  options: { studentId: string; dateKey: string; start: Date; end: Date }
+  options: { studentId: string; dateKey: string; start: Date; end: Date; organizationId?: string | null }
 ): Promise<DailyStudentSummary> => {
-  const { studentId, dateKey, start, end } = options;
+  const { studentId, dateKey, start, end, organizationId } = options;
 
-  const student = await (prisma as any).user.findUnique({
-    where: { id: studentId },
+  const student = await (prisma as any).user.findFirst({
+    where: { id: studentId, ...(organizationId ? { organizationId } : {}) },
     select: { grade: true }
   });
 
   const [topicMastery, lessonCompletions, quizAttempts, tutorSessions, misconceptions] = await Promise.all([
     (prisma as any).topicMastery.findMany({
-      where: { userId: studentId },
+      where: { userId: studentId, ...(organizationId ? { organizationId } : {}) },
       select: { topicId: true, score: true }
     }).catch(() => []),
     (prisma as any).lessonCompletion.findMany({
-      where: { userId: studentId, createdAt: { gte: start, lt: end } },
+      where: { userId: studentId, createdAt: { gte: start, lt: end }, ...(organizationId ? { organizationId } : {}) },
       select: { topicId: true, score: true }
     }).catch(() => []),
     (prisma as any).quizAttempt.findMany({
-      where: { studentId, submittedAt: { gte: start, lt: end }, gradeStatus: 'graded' },
+      where: { studentId, submittedAt: { gte: start, lt: end }, gradeStatus: 'graded', ...(organizationId ? { organizationId } : {}) },
       select: { quizId: true, score: true }
     }).catch(() => []),
     (prisma as any).tutorSession.findMany({
-      where: { userId: studentId, createdAt: { gte: start, lt: end } },
+      where: { userId: studentId, createdAt: { gte: start, lt: end }, ...(organizationId ? { organizationId } : {}) },
       select: { id: true, topic: true }
     }).catch(() => []),
     (prisma as any).studentMisconception.findMany({
-      where: { userId: studentId, createdAt: { gte: start, lt: end } },
+      where: { userId: studentId, createdAt: { gte: start, lt: end }, ...(organizationId ? { organizationId } : {}) },
       select: { concept: true }
     }).catch(() => [])
   ]);
@@ -230,12 +293,12 @@ export const buildDailyStudentSummary = async (
   const quizIds = quizAttempts.map((attempt: any) => attempt.quizId).filter(Boolean);
   const quizzes = quizIds.length
     ? await (prisma as any).quiz.findMany({
-        where: { id: { in: quizIds } },
+        where: { id: { in: quizIds }, ...(organizationId ? { organizationId } : {}) },
         select: { id: true, topic: true }
       }).catch(() => [])
     : [];
 
-  const quizTopicMap = new Map(quizzes.map((quiz: any) => [quiz.id, quiz.topic]));
+  const quizTopicMap = new Map<string, string>(quizzes.map((quiz: any) => [quiz.id, quiz.topic] as [string, string]));
 
   const tutorSessionIds = tutorSessions.map((session: any) => session.id).filter(Boolean);
   const tutorMessages = tutorSessionIds.length
@@ -320,9 +383,10 @@ Topic stats: ${JSON.stringify(formattedTopicStats)}
 Misconceptions: ${JSON.stringify(misconceptions.map((m: any) => m.concept))}
 Transcript: ${transcript}`;
 
-  const summary = await summarizeWithAi(aiService, prompt, fallback);
+  const summary = await summarizeWithAi(aiService, prompt, fallback, organizationId);
 
   return {
+    organizationId,
     dateKey,
     studentId,
     grade: student?.grade,
@@ -342,12 +406,12 @@ Transcript: ${transcript}`;
 export const buildDailyGradeSummary = async (
   prisma: PrismaService,
   aiService: AiService,
-  options: { grade: string; dateKey: string; start: Date; end: Date }
+  options: { grade: string; dateKey: string; start: Date; end: Date; organizationId?: string | null }
 ): Promise<DailyGradeSummary> => {
-  const { grade, dateKey, start, end } = options;
+  const { grade, dateKey, start, end, organizationId } = options;
 
   const students = await (prisma as any).user.findMany({
-    where: { role: 'STUDENT', grade },
+    where: { role: 'STUDENT', grade, ...(organizationId ? { organizationId } : {}) },
     select: { id: true }
   });
 
@@ -362,7 +426,7 @@ export const buildDailyGradeSummary = async (
 
   const summaries = await Promise.all(
     students.map((student: any) =>
-      buildDailyStudentSummary(prisma, aiService, { studentId: student.id, dateKey, start, end })
+      buildDailyStudentSummary(prisma, aiService, { studentId: student.id, dateKey, start, end, organizationId })
     )
   );
 
@@ -404,9 +468,10 @@ Student notes: ${JSON.stringify(
     }))
   )}`;
 
-  const summary = await summarizeWithAi(aiService, prompt, fallback);
+  const summary = await summarizeWithAi(aiService, prompt, fallback, organizationId);
 
   return {
+    organizationId,
     dateKey,
     grade,
     stats: aggregateStats,
@@ -420,44 +485,44 @@ export const runDailyAssessment = async (
   cacheManager: Cache,
   options: DailyAssessmentOptions
 ) => {
-  const { date, grade, studentId, timeZone } = options;
+  const { date, grade, studentId, timeZone, organizationId } = options;
   const { start, end, dateKey } = getDayRangeInTimeZone(date, timeZone || DEFAULT_TZ);
 
   if (studentId) {
-    const summary = await buildDailyStudentSummary(prisma, aiService, { studentId, dateKey, start, end });
-    await cacheManager.set(dailySummaryCacheKeyForStudent(studentId, dateKey), summary, SUMMARY_TTL_MS);
+    const summary = await buildDailyStudentSummary(prisma, aiService, { studentId, dateKey, start, end, organizationId });
+    await cacheManager.set(`daily_summary:student:${organizationId ?? 'global'}:${studentId}:${dateKey}`, summary, SUMMARY_TTL_MS);
     await persistStudentSummary(prisma, summary);
     return { dateKey, studentSummaries: [summary], gradeSummaries: [] };
   }
 
   if (grade) {
-    const gradeSummary = await buildDailyGradeSummary(prisma, aiService, { grade, dateKey, start, end });
-    await cacheManager.set(dailySummaryCacheKeyForGrade(grade, dateKey), gradeSummary, SUMMARY_TTL_MS);
+    const gradeSummary = await buildDailyGradeSummary(prisma, aiService, { grade, dateKey, start, end, organizationId });
+    await cacheManager.set(`daily_summary:grade:${organizationId ?? 'global'}:${grade}:${dateKey}`, gradeSummary, SUMMARY_TTL_MS);
     await persistGradeSummary(prisma, gradeSummary);
     return { dateKey, studentSummaries: [], gradeSummaries: [gradeSummary] };
   }
 
   const students = await (prisma as any).user.findMany({
-    where: { role: 'STUDENT' },
+    where: { role: 'STUDENT', ...(organizationId ? { organizationId } : {}) },
     select: { id: true, grade: true }
   });
 
   const summaries = await Promise.all(
     students.map((student: any) =>
-      buildDailyStudentSummary(prisma, aiService, { studentId: student.id, dateKey, start, end })
+      buildDailyStudentSummary(prisma, aiService, { studentId: student.id, dateKey, start, end, organizationId })
     )
   );
 
   const grades = Array.from(new Set(students.map((student: any) => student.grade).filter(Boolean)));
   const gradeSummaries = await Promise.all(
     grades.map((gradeValue: string) =>
-      buildDailyGradeSummary(prisma, aiService, { grade: gradeValue, dateKey, start, end })
+      buildDailyGradeSummary(prisma, aiService, { grade: gradeValue, dateKey, start, end, organizationId })
     )
   );
 
   await Promise.all(
     summaries.map(summary =>
-      cacheManager.set(dailySummaryCacheKeyForStudent(summary.studentId, dateKey), summary, SUMMARY_TTL_MS)
+      cacheManager.set(`daily_summary:student:${organizationId ?? 'global'}:${summary.studentId}:${dateKey}`, summary, SUMMARY_TTL_MS)
     )
   );
 
@@ -467,7 +532,7 @@ export const runDailyAssessment = async (
 
   await Promise.all(
     gradeSummaries.map(summary =>
-      cacheManager.set(dailySummaryCacheKeyForGrade(summary.grade, dateKey), summary, SUMMARY_TTL_MS)
+      cacheManager.set(`daily_summary:grade:${organizationId ?? 'global'}:${summary.grade}:${dateKey}`, summary, SUMMARY_TTL_MS)
     )
   );
 

@@ -1,7 +1,7 @@
 
 import { SubjectConfig } from "../index";
 import { TOOLS } from "../../services/ai/tools";
-import { Type } from "@google/genai";
+import { Type } from '../../core/ai/schemaType';
 
 export const IntuitionLabConfig: SubjectConfig = {
     id: "intuition-lab",

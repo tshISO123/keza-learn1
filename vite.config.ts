@@ -10,11 +10,10 @@ const __dirname = path.dirname(__filename);
 export default defineConfig(({ mode }) => {
   const loadedEnv = loadEnv(mode, process.cwd(), '');
 
-  // Cherry-pick specific environment variables to pass to the client.
-  // This prevents leaking sensitive system variables and ensures API_KEY is available.
+  // Only non-secret values reach the browser bundle. API keys (Gemini, YouTube)
+  // live on the backend and are never injected here.
   const env = {
-    API_KEY: loadedEnv.API_KEY || process.env.API_KEY,
-    NODE_ENV: loadedEnv.NODE_ENV || process.env.NODE_ENV || 'development',
+    NODE_ENV: mode === 'production' ? 'production' : (loadedEnv.NODE_ENV || 'development'),
   };
 
   return {
@@ -27,7 +26,7 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       sourcemap: false,
-      chunkSizeWarningLimit: 1600,
+      chunkSizeWarningLimit: 800,
     },
     server: {
       proxy: {

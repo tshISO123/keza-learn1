@@ -1,5 +1,6 @@
 
 import { Course, Module, ModuleItem, Announcement, SchoolEvent, TutorMessage, AssessmentResult } from '../types';
+import { DEMO_MODE } from '../core/config';
 
 const API_BASE_URL = '/api';
 const DEFAULT_TIMEOUT = 5000;
@@ -103,11 +104,37 @@ class ApiClient {
         this.config.token = undefined;
         this.tokenCache = null;
         localStorage.removeItem('keza_access_token');
+        localStorage.removeItem('keza_refresh_token');
     }
 
-    private async request(endpoint: string, options: RequestInit = {}, retries = 1) {
+    /** Stores both tokens returned by /auth/local/signin, /signup and /refresh. */
+    setTokens(tokens: { access_token: string; refresh_token?: string }) {
+        this.setToken(tokens.access_token);
+        if (tokens.refresh_token) localStorage.setItem('keza_refresh_token', tokens.refresh_token);
+    }
+
+    private refreshing: Promise<boolean> | null = null;
+
+    /** Exchanges the refresh token for a new pair once; concurrent callers share the attempt. */
+    private refreshSession(): Promise<boolean> {
+        const rt = localStorage.getItem('keza_refresh_token');
+        if (!rt) return Promise.resolve(false);
+        if (!this.refreshing) {
+            this.refreshing = fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', headers: { Authorization: `Bearer ${rt}` } })
+                .then(async (res) => {
+                    if (!res.ok) return false;
+                    this.setTokens(await res.json());
+                    return true;
+                })
+                .catch(() => false)
+                .finally(() => { this.refreshing = null; });
+        }
+        return this.refreshing;
+    }
+
+    private async request(endpoint: string, options: RequestInit = {}, retries = 1, timeoutMs = DEFAULT_TIMEOUT) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT);
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
         const headers = new Headers(options.headers || {});
         const method = (options.method || 'GET').toString().toUpperCase();
 
@@ -126,6 +153,9 @@ class ApiClient {
             clearTimeout(timeoutId);
 
             if (response.status === 401) {
+                if (!/^\/auth\/(local|refresh|logout)/.test(endpoint) && await this.refreshSession()) {
+                    return this.request(endpoint, options, retries, timeoutMs);
+                }
                 this.clearToken();
                 throw new ApiError(401, 'Session expired');
             }
@@ -148,7 +178,7 @@ class ApiClient {
             const isNetworkError = error instanceof TypeError && /failed to fetch/i.test(error.message || '');
 
             if ((isAbort || isNetworkError) && retries > 0 && (method === 'GET' || !options.method)) {
-                return this.request(endpoint, options, retries - 1);
+                return this.request(endpoint, options, retries - 1, timeoutMs);
             }
 
             if (isAbort) throw new ApiError(408, 'Request timeout.');
@@ -156,11 +186,55 @@ class ApiClient {
         }
     }
 
+    /** Yields parsed NDJSON chunks from /api/ai/stream. */
+    private async *streamAi(body: { contents: any[]; config?: any }): AsyncGenerator<any> {
+        const headers = new Headers({ 'Content-Type': 'application/json' });
+        const token = this.getToken();
+        if (token) headers.set('Authorization', `Bearer ${token}`);
+        const res = await fetch(`${API_BASE_URL}/ai/stream`, { method: 'POST', headers, body: JSON.stringify(body) });
+        if (res.status === 401) {
+            if (await this.refreshSession()) { yield* this.streamAi(body); return; }
+            this.clearToken();
+            throw new ApiError(401, 'Session expired');
+        }
+        if (!res.ok || !res.body) throw new ApiError(res.status, 'AI request failed');
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            let nl: number;
+            while ((nl = buffer.indexOf('\n')) >= 0) {
+                const line = buffer.slice(0, nl).trim();
+                buffer = buffer.slice(nl + 1);
+                if (!line) continue;
+                const chunk = JSON.parse(line);
+                if (chunk.error) throw new ApiError(chunk.error === 'quota_exceeded' ? 402 : 502, chunk.error);
+                yield chunk;
+            }
+        }
+    }
+
     auth = {
         login: (email: string, password: string) => this.request('/auth/local/signin', { method: 'POST', body: JSON.stringify({ email, password }) }),
         register: (data: any) => this.request('/auth/local/signup', { method: 'POST', body: JSON.stringify(data) }),
         logout: () => this.request('/auth/logout', { method: 'POST' }).catch(() => {}),
+        me: () => this.request('/auth/me'),
         forgotPassword: (username: string) => this.request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ username }) })
+    };
+
+    /** Gemini calls go through the backend; the browser never holds an API key. */
+    ai = {
+        generate: (body: { contents: any[]; config?: any }) =>
+            this.request('/ai/generate', { method: 'POST', body: JSON.stringify(body) }, 0, 60000),
+        stream: (body: { contents: any[]; config?: any }) => this.streamAi(body),
+    };
+
+    media = {
+        searchYouTube: (q: string) => this.request(`/media/youtube/search?q=${encodeURIComponent(q)}`),
+        getYouTubeVideo: (id: string) => this.request(`/media/youtube/videos/${encodeURIComponent(id)}`),
     };
 
     courses = {
@@ -228,13 +302,14 @@ class ApiClient {
             this.request('/ai/assessment/generate', { method: 'POST', body: JSON.stringify({ topic, grade, difficulty }) })
     };
 
-    // --- ENHANCED QUIZ API (WITH ROBUST MOCK FALLBACKS) ---
+    // --- QUIZ API (mock fallbacks run only in DEMO_MODE; production surfaces real errors) ---
     quizzes = {
         generate: async (input: { courseId: string; topic: string; grade: string; difficulty: string; numQuestions?: number; title?: string; objectives?: string[] }) => {
             try {
                 // Try real backend first
                 return await this.request('/quizzes', { method: 'POST', body: JSON.stringify(input) });
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 // Fallback to local mock generator
                 console.warn("[API] Backend unavailable. Generating mock quiz locally.");
                 
@@ -269,6 +344,7 @@ class ApiClient {
             try {
                 return await this.request(`/quizzes/course/${courseId}`);
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 return mockDb.list(courseId);
             }
         },
@@ -277,6 +353,7 @@ class ApiClient {
             try {
                 return await this.request(`/quizzes/${quizId}`);
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 let quiz = mockDb.get(quizId);
                 // CRITICAL FIX: If quiz not found in memory (e.g. refresh), generate a temp one to avoid UI crash
                 if (!quiz) {
@@ -291,6 +368,7 @@ class ApiClient {
             try {
                 return await this.request(`/quizzes/${quizId}/submit`, { method: 'POST', body: JSON.stringify(data) });
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 // Mock Grading Logic
                 await new Promise(r => setTimeout(r, 1500)); 
                 
@@ -331,6 +409,7 @@ class ApiClient {
             try {
                 return await this.request(`/quizzes/${quizId}/my-attempts`);
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 return [];
             }
         },
@@ -339,6 +418,7 @@ class ApiClient {
             try {
                 return await this.request(`/quizzes/${quizId}/publish`, { method: 'POST' });
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 const updated = mockDb.update(quizId, { status: 'published', publishedAt: new Date().toISOString() });
                 if (!updated) throw new Error("Quiz not found");
                 return updated;
@@ -349,6 +429,7 @@ class ApiClient {
             try {
                 return await this.request(`/quizzes/${quizId}/archive`, { method: 'POST' });
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 return mockDb.update(quizId, { status: 'archived' });
             }
         },
@@ -357,6 +438,7 @@ class ApiClient {
             try {
                 return await this.request(`/quizzes/${quizId}`, { method: 'DELETE' });
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 mockDb.delete(quizId);
                 return true;
             }
@@ -366,6 +448,7 @@ class ApiClient {
             try {
                 return await this.request(`/quizzes/${quizId}/class-performance`);
             } catch (e) {
+                if (!DEMO_MODE) throw e; // mock fallback is demo-only
                 return { stats: { averageScore: 75 }, attempts: [] };
             }
         }

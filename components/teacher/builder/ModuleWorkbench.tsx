@@ -75,7 +75,7 @@ export const ModuleWorkbench = (props: ModuleWorkbenchProps) => {
 
     const validateAndAddObjective = () => {
         const result = ObjectiveSchema.safeParse(newObjDesc);
-        if (!result.success) {
+        if (result.success === false) {
             toast.error("Format Error", result.error.issues[0].message);
             return;
         }

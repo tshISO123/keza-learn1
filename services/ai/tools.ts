@@ -1,5 +1,6 @@
 
-import { FunctionDeclaration, Type } from "@google/genai";
+import { Type } from '../../core/ai/schemaType';
+import type { FunctionDeclaration } from '@google/genai';
 
 /**
  * PRIVATE SYSTEM TOOLS

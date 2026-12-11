@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Difficulty } from '@prisma/client';
+import { Difficulty } from '../generated/prisma/client';
 
 @Injectable()
 export class AdaptiveService {

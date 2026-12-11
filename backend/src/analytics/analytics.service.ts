@@ -27,8 +27,9 @@ export class AnalyticsService implements OnModuleInit {
     private aiService: AiService,
   ) {}
 
-  async onModuleInit() {
-    await this.ensureDailyAssessmentJob();
+  onModuleInit() {
+    // Not awaited: if Redis is slow or down, the API must still start (readiness reports it).
+    void this.ensureDailyAssessmentJob();
   }
 
   private async ensureDailyAssessmentJob() {
@@ -57,7 +58,7 @@ export class AnalyticsService implements OnModuleInit {
     return { jobId: job.id, status: 'queued', message: 'Report generation started in background' };
   }
 
-  async queueDailyAssessment(data: { date?: string; grade?: string; studentId?: string }) {
+  async queueDailyAssessment(data: { date?: string; grade?: string; studentId?: string }, organizationId?: string | null) {
     const job = await this.analyticsQueue.add('daily_assessment', data, {
       removeOnComplete: { age: 86400, count: 50 },
       removeOnFail: { age: 86400, count: 50 }
@@ -66,18 +67,19 @@ export class AnalyticsService implements OnModuleInit {
     return { jobId: job.id, status: 'queued', message: 'Daily assessment queued' };
   }
 
-  async getDailyStudentSummary(studentId: string, date?: string) {
+  async getDailyStudentSummary(studentId: string, date?: string, organizationId?: string | null) {
     const { dateKey, start, end } = getDayRangeInTimeZone(date, 'Africa/Johannesburg');
-    const cacheKey = dailySummaryCacheKeyForStudent(studentId, dateKey);
+    const cacheKey = `daily_summary:student:${organizationId ?? 'global'}:${studentId}:${dateKey}`;
     const cached = await this.cacheManager.get(cacheKey);
     if (cached) return cached;
 
     try {
-      const stored = await (this.prisma as any).dailyStudentSummary.findUnique({
-        where: { studentId_dateKey: { studentId, dateKey } }
-      });
+      const stored = organizationId
+        ? await (this.prisma as any).dailyStudentSummary.findFirst({ where: { organizationId, studentId, dateKey } })
+        : await (this.prisma as any).dailyStudentSummary.findFirst({ where: { studentId, dateKey } });
       if (stored) {
         const summary = {
+          organizationId: stored.organizationId,
           dateKey: stored.dateKey,
           studentId: stored.studentId,
           grade: stored.grade,
@@ -99,25 +101,27 @@ export class AnalyticsService implements OnModuleInit {
       studentId,
       dateKey,
       start,
-      end
+      end,
+      organizationId
     });
 
     await this.cacheManager.set(cacheKey, summary, dailySummaryTtlMs());
     return summary;
   }
 
-  async getDailyGradeSummary(grade: string, date?: string) {
+  async getDailyGradeSummary(grade: string, date?: string, organizationId?: string | null) {
     const { dateKey, start, end } = getDayRangeInTimeZone(date, 'Africa/Johannesburg');
-    const cacheKey = dailySummaryCacheKeyForGrade(grade, dateKey);
+    const cacheKey = `daily_summary:grade:${organizationId ?? 'global'}:${grade}:${dateKey}`;
     const cached = await this.cacheManager.get(cacheKey);
     if (cached) return cached;
 
     try {
-      const stored = await (this.prisma as any).dailyGradeSummary.findUnique({
-        where: { grade_dateKey: { grade, dateKey } }
-      });
+      const stored = organizationId
+        ? await (this.prisma as any).dailyGradeSummary.findFirst({ where: { organizationId, grade, dateKey } })
+        : await (this.prisma as any).dailyGradeSummary.findFirst({ where: { grade, dateKey } });
       if (stored) {
         const summary = {
+          organizationId: stored.organizationId,
           dateKey: stored.dateKey,
           grade: stored.grade,
           stats: stored.stats,
@@ -136,17 +140,19 @@ export class AnalyticsService implements OnModuleInit {
       grade,
       dateKey,
       start,
-      end
+      end,
+      organizationId
     });
 
     await this.cacheManager.set(cacheKey, summary, dailySummaryTtlMs());
     return summary;
   }
 
-  async runDailyAssessmentNow(options: { date?: string; grade?: string; studentId?: string }) {
+  async runDailyAssessmentNow(options: { date?: string; grade?: string; studentId?: string }, organizationId?: string | null) {
     return runDailyAssessment(this.prisma, this.aiService, this.cacheManager, {
       ...options,
-      timeZone: 'Africa/Johannesburg'
+      timeZone: 'Africa/Johannesburg',
+      organizationId
     });
   }
 
@@ -157,10 +163,10 @@ export class AnalyticsService implements OnModuleInit {
 
   // --- Student Metrics ---
 
-  async getStudentImprovementHistory(userId: string) {
+  async getStudentImprovementHistory(userId: string, organizationId?: string | null) {
     // FIX: Cast prisma to any to access 'lessonCompletion' property
     const history = await (this.prisma as any).lessonCompletion.findMany({
-      where: { userId },
+      where: { userId, ...(organizationId ? { organizationId } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 50, 
       select: {
@@ -177,11 +183,11 @@ export class AnalyticsService implements OnModuleInit {
     }));
   }
 
-  async getLearningTimeDistribution(userId: string) {
+  async getLearningTimeDistribution(userId: string, organizationId?: string | null) {
     // FIX: Cast prisma to any to access 'learningSession' property
     const sessions = await (this.prisma as any).learningSession.groupBy({
       by: ['topicId'],
-      where: { userId, endTime: { not: null } },
+      where: { userId, endTime: { not: null }, ...(organizationId ? { organizationId } : {}) },
       _sum: { duration: true }
     });
 
@@ -193,14 +199,14 @@ export class AnalyticsService implements OnModuleInit {
 
   // --- Class/Admin Metrics ---
 
-  async getClassInsights(grade: string) {
-    const cacheKey = `class_insights_${grade}`;
+  async getClassInsights(grade: string, organizationId?: string | null) {
+    const cacheKey = `class_insights_${organizationId ?? 'global'}_${grade}`;
     const cached = await this.cacheManager.get(cacheKey);
     if (cached) return cached;
 
     // FIX: Cast prisma to any to access 'user' property
     const students = await (this.prisma as any).user.findMany({
-      where: { role: 'STUDENT', grade },
+      where: { role: 'STUDENT', grade, ...(organizationId ? { organizationId } : {}) },
       select: { id: true, name: true }
     });
     
@@ -214,14 +220,14 @@ export class AnalyticsService implements OnModuleInit {
     // FIX: Cast prisma to any to access 'topicMastery' property
     const masteryStats = await (this.prisma as any).topicMastery.groupBy({
       by: ['topicId'],
-      where: { userId: { in: studentIds } },
+      where: { userId: { in: studentIds }, ...(organizationId ? { organizationId } : {}) },
       _avg: { score: true },
     });
 
     // FIX: Cast prisma to any to access 'studentMisconception' property
     const topMisconceptions = await (this.prisma as any).studentMisconception.groupBy({
       by: ['concept'],
-      where: { userId: { in: studentIds } },
+      where: { userId: { in: studentIds }, ...(organizationId ? { organizationId } : {}) },
       _count: { concept: true },
       orderBy: { _count: { concept: 'desc' } },
       take: 5
@@ -230,7 +236,7 @@ export class AnalyticsService implements OnModuleInit {
     // FIX: Cast prisma to any to access 'topicMastery' property
     const strugglingStats = await (this.prisma as any).topicMastery.groupBy({
         by: ['userId'],
-        where: { userId: { in: studentIds } },
+        where: { userId: { in: studentIds }, ...(organizationId ? { organizationId } : {}) },
         _avg: { score: true },
         having: { score: { _avg: { lt: 0.5 } } }
     });
@@ -257,20 +263,21 @@ export class AnalyticsService implements OnModuleInit {
     return result;
   }
 
-  async getTutorQualityStats() {
-    const key = 'tutor_quality_stats';
+  async getTutorQualityStats(organizationId?: string | null) {
+    const key = `tutor_quality_stats_${organizationId ?? 'global'}`;
     const cached = await this.cacheManager.get(key);
     if (cached) return cached;
 
     // FIX: Cast prisma to any to access 'tutorFeedback' property
     const ratings = await (this.prisma as any).tutorFeedback.aggregate({
         _avg: { rating: true },
-        _count: true
+      _count: true,
+      ...(organizationId ? { where: { organizationId } } : {})
     });
 
     // FIX: Cast prisma to any to access 'tutorFeedback' property
     const negativeFeedback = await (this.prisma as any).tutorFeedback.findMany({
-        where: { rating: { lte: 3 } },
+        where: { rating: { lte: 3 }, ...(organizationId ? { organizationId } : {}) },
         take: 5,
         orderBy: { createdAt: 'desc' },
         include: { message: true } 
@@ -292,20 +299,21 @@ export class AnalyticsService implements OnModuleInit {
 
   // --- Session Tracking ---
 
-  async startSession(userId: string, dto: SessionStartDto) {
+  async startSession(userId: string, dto: SessionStartDto, organizationId?: string | null) {
     // FIX: Cast prisma to any to access 'learningSession' property
     return (this.prisma as any).learningSession.create({
       data: {
         userId,
         topicId: dto.topicId,
-        startTime: new Date()
+        startTime: new Date(),
+        ...(organizationId ? { organizationId } : {})
       }
     });
   }
 
-  async endSession(sessionId: string) {
+  async endSession(sessionId: string, organizationId?: string | null) {
     // FIX: Cast prisma to any to access 'learningSession' property
-    const session = await (this.prisma as any).learningSession.findUnique({ where: { id: sessionId } });
+    const session = await (this.prisma as any).learningSession.findFirst({ where: { id: sessionId, ...(organizationId ? { organizationId } : {}) } });
     if (!session) return null;
 
     const endTime = new Date();
@@ -326,7 +334,7 @@ export class AnalyticsService implements OnModuleInit {
     return updated;
   }
 
-  async logTutorFeedback(userId: string, dto: TutorFeedbackDto) {
+  async logTutorFeedback(userId: string, dto: TutorFeedbackDto, organizationId?: string | null) {
     // FIX: Cast prisma to any to access 'tutorFeedback' property
     return (this.prisma as any).tutorFeedback.create({
         data: {
@@ -334,7 +342,8 @@ export class AnalyticsService implements OnModuleInit {
             tutorMessageId: dto.tutorMessageId,
             rating: dto.rating,
             helpful: dto.helpful ?? true,
-            comment: dto.comment
+            comment: dto.comment,
+            ...(organizationId ? { organizationId } : {})
         }
     });
   }

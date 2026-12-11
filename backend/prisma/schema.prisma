@@ -1,38 +1,462 @@
-﻿generator client {
-  provider = "prisma-client-js"
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+  HEADMASTER
+  PARENT
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+model Organization {
+  id                    String   @id @default(uuid())
+  name                  String?
+  schoolCode            String?  @unique
+  creditsBalance        Int      @default(0)
+  users                 User[]
+  dailyStudentSummaries DailyStudentSummary[]
+  dailyGradeSummaries    DailyGradeSummary[]
+  subjects              Subject[]
+  topics                Topic[]
+  subTopics             SubTopic[]
+  learningObjectives    LearningObjective[]
+  assessmentStandards   AssessmentStandard[]
+  resources             Resource[]
+  modules               Module[]
+  quizzes               Quiz[]
+  quizAttempts          QuizAttempt[]
+  tutorSessions         TutorSession[]
+  tutorFeedbacks        TutorFeedback[]
+  studentProgresses     StudentProgress[]
+  topicMasteries        TopicMastery[]
+  studentMisconceptions StudentMisconception[]
+  lessonCompletions     LessonCompletion[]
+  learningSessions      LearningSession[]
+  cachedQuizzes         CachedQuiz[]
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  password          String
+  name              String
+  role              Role      @default(STUDENT)
+  grade             String?
+  subject           String?
+  organizationId    String?
+  organization      Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  hashedRt          String?
+  isSchoolLinked    Boolean   @default(false)
+  isApproved        Boolean   @default(true)
+  studentProgress   StudentProgress?
+  lessonCompletions LessonCompletion[]
+  learningSessions  LearningSession[]
+  topicMasteries    TopicMastery[]
+  misconceptions    StudentMisconception[]
+  quizAttempts      QuizAttempt[]
+  tutorFeedback     TutorFeedback[]
+  tutorSessions     TutorSession[]
+  memories          Memory[]
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }
 
 model DailyStudentSummary {
-  id         String   @id @default(uuid())
-  dateKey    String
-  studentId  String
-  grade      String?
-  mastery    Int
-  skills     Json
-  stats      Json
-  summary    Json
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id              String   @id @default(uuid())
+  organizationId  String?
+  organization    Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  dateKey         String
+  studentId       String
+  grade           String?
+  mastery         Int
+  skills          Json
+  stats           Json
+  summary         Json
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  @@unique([studentId, dateKey])
+  @@unique([organizationId, studentId, dateKey])
+  @@index([organizationId])
   @@index([dateKey])
-  @@index([grade])
 }
 
 model DailyGradeSummary {
-  id         String   @id @default(uuid())
-  dateKey    String
-  grade      String
-  stats      Json
-  summary    Json
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  dateKey        String
+  grade          String
+  stats          Json
+  summary        Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  @@unique([grade, dateKey])
+  @@unique([organizationId, grade, dateKey])
+  @@index([organizationId])
   @@index([dateKey])
+}
+
+model Subject {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  name           String
+  code           String?
+  grade          String?
+  description    String?
+  idempotencyKey String?  @unique
+  topics         Topic[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([name])
+}
+
+model Topic {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  subjectId      String
+  subject        Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  order          Int       @default(0)
+  subTopics      SubTopic[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@index([subjectId])
+}
+
+model SubTopic {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  topicId        String
+  topic          Topic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  order          Int       @default(0)
+  objectives     LearningObjective[]
+  standards      AssessmentStandard[]
+  resources      Resource[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@index([topicId])
+}
+
+model LearningObjective {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  subTopicId     String?
+  subTopic       SubTopic? @relation(fields: [subTopicId], references: [id], onDelete: SetNull)
+  text           String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@index([subTopicId])
+}
+
+model AssessmentStandard {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  subTopicId     String?
+  subTopic       SubTopic? @relation(fields: [subTopicId], references: [id], onDelete: SetNull)
+  text           String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@index([subTopicId])
+}
+
+model Resource {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  subTopicId     String?
+  subTopic       SubTopic? @relation(fields: [subTopicId], references: [id], onDelete: SetNull)
+  title          String
+  url            String?
+  type           String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId])
+  @@index([subTopicId])
+}
+
+model Module {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  subject        String
+  grade          String
+  title          String
+  description    String?
+  isPublished    Boolean  @default(false)
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([subject, grade])
+}
+
+model TutorSession {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic          String
+  status         String   @default("active")
+  messages       TutorMessage[]
+  feedback       TutorFeedback[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([userId])
+}
+
+model TutorMessage {
+  id          String   @id @default(uuid())
+  sessionId   String
+  session     TutorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role        String
+  content     String
+  timestamp   DateTime @default(now())
+  feedbackEntries TutorFeedback[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([sessionId])
+}
+
+model TutorFeedback {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  tutorSessionId String?
+  tutorSession    TutorSession? @relation(fields: [tutorSessionId], references: [id], onDelete: SetNull)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tutorMessageId String?
+  message        TutorMessage? @relation(fields: [tutorMessageId], references: [id], onDelete: SetNull)
+  rating         Int?
+  helpful        Boolean  @default(true)
+  comment        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([tutorSessionId])
+  @@index([userId])
+}
+
+model StudentProgress {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId        String?
+  organization          Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  xp                    Int      @default(0)
+  level                 Int      @default(1)
+  currentStreak         Int      @default(0)
+  longestStreak         Int      @default(0)
+  lastActivityDate      DateTime?
+  completedLessonsCount Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model TopicMastery {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  topicId        String
+  score          Float    @default(0)
+  difficulty     String?
+  lastPracticed  DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, topicId])
+  @@index([organizationId])
+  @@index([topicId])
+}
+
+model StudentMisconception {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  topicId        String?
+  concept        String
+  resolved       Boolean  @default(false)
+  severity       Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([topicId])
+}
+
+model LessonCompletion {
+  id             String   @id @default(uuid())
+  idempotencyKey String   @unique
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  lessonId       String
+  topicId        String?
+  score          Float
+  xpEarned       Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([topicId])
+}
+
+model LearningSession {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  topicId        String?
+  startTime      DateTime @default(now())
+  endTime        DateTime?
+  duration       Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([topicId])
+}
+
+model Quiz {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  courseId       String
+  teacherId      String
+  topic          String
+  grade          String
+  difficulty     String
+  title          String
+  totalMarks     Int      @default(0)
+  status         String   @default("draft")
+  publishedAt    DateTime?
+  archivedAt     DateTime?
+  questions      QuizQuestion[]
+  attempts       QuizAttempt[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([courseId])
+  @@index([teacherId])
+}
+
+model QuizQuestion {
+  id            String   @id @default(uuid())
+  quizId        String
+  quiz          Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  questionIndex Int
+  question      String
+  type          String
+  options       Json?
+  correctAnswer String
+  marks         Int      @default(2)
+  explanation   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([quizId])
+  @@unique([quizId, questionIndex])
+}
+
+model QuizAttempt {
+  id             String   @id @default(uuid())
+  quizId         String
+  quiz           Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  answers        Json?
+  score          Float?
+  status         String   @default("submitted")
+  submittedAt    DateTime @default(now())
+  gradedAt       DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([quizId])
+  @@index([studentId])
+}
+
+model CachedQuiz {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  topic          String
+  grade          String
+  difficulty     String
+  questions      Json
+  embedding      Unsupported("vector(768)")?
+  accessCount    Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([topic])
+  @@index([grade])
+}
+
+/// Long-term tutor memory used for retrieval (RAG). Written and searched with raw SQL
+/// in VectorStoreService because Prisma cannot read/write vector columns directly.
+model Memory {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   String
+  vector    Unsupported("vector(768)")?
+  metadata  Json
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

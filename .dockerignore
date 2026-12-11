@@ -1,0 +1,15 @@
+node_modules
+dist
+backend/dist
+backend/src/generated
+test-results
+playwright-report
+coverage
+.git
+.firebase
+.env
+.env.*
+!.env.example
+**/*.log
+docs
+scripts/demo-video

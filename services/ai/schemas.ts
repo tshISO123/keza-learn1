@@ -1,6 +1,6 @@
 
 import { z } from 'zod';
-import { Type } from '@google/genai';
+import { Type } from '../../core/ai/schemaType';
 
 // --- Tutor Messaging Block ---
 export const TutorBlockZodSchema = z.object({

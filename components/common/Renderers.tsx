@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import DOMPurify from 'dompurify';
+import katex from 'katex';
 
 /**
  * Async LaTeX Renderer
@@ -14,8 +15,7 @@ export const LatexRenderer = ({ content, displayMode = false }: { content: strin
     let isMounted = true;
     
     const renderAsync = async () => {
-      const katex = (window as any).katex;
-      if (!katex) return false;
+      
       if (!content) {
           if (isMounted) setHtml('');
           return true;
@@ -34,7 +34,7 @@ export const LatexRenderer = ({ content, displayMode = false }: { content: strin
         const rendered = katex.renderToString(content, { 
             throwOnError: false,
             displayMode: forceDisplay,
-            trust: true,
+            trust: false, // never allow \href / \html* from AI or user content
             strict: false,
             macros: { "\\R": "\\mathbb{R}", "\\N": "\\mathbb{N}" },
             errorColor: '#ef4444'
@@ -128,7 +128,7 @@ export const RichTextRenderer = ({ content, className, enableSemantic = false }:
   useEffect(() => {
     if (!content) return;
     const renderContent = async () => {
-        const katex = (window as any).katex;
+        
         let processedText = content;
         const mathSegments: string[] = [];
         

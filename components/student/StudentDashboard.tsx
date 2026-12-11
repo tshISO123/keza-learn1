@@ -10,6 +10,7 @@ import { toast } from '../../services/toast';
 import { PastPaperLibrary } from './PastPaperLibrary';
 import { MasteryLevel, Course } from '../../types';
 import { MOCK_COURSES } from '../../data/mockData';
+import { DEMO_MODE } from '../../core/config';
 import { EmptyState, Button, Card, Typography } from '../common/DesignSystem';
 
 interface SubjectCardProps {
@@ -113,6 +114,9 @@ export const StudentDashboard = ({ onSelectCourse }: { onSelectCourse: (id: stri
           .map(([topic, level]) => ({ topic, level }))
           .slice(0, 3);
   }, [myStudent]);
+
+  // Only claim mastery when there is mastery data to back it up.
+  const hasSkillData = Object.keys(myStudent?.skills || {}).length > 0;
 
   const safeCourses = courses || [];
 
@@ -300,7 +304,7 @@ export const StudentDashboard = ({ onSelectCourse }: { onSelectCourse: (id: stri
                                     <span className="truncate">Resume: {resumeCourse.title}</span>
                                 </Button>
                             </div>
-                        ) : (
+                        ) : DEMO_MODE && (
                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 mt-6 sm:mt-8">
                                 <Button 
                                     variant="surface"
@@ -351,8 +355,8 @@ export const StudentDashboard = ({ onSelectCourse }: { onSelectCourse: (id: stri
                             <div className="w-12 h-12 sm:w-14 sm:h-14 bg-green-100 dark:bg-green-900/20 text-green-600 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl mb-2">
                                 <Icons.CheckCircle />
                             </div>
-                            <p className="text-xs sm:text-sm font-bold text-gray-600 dark:text-gray-300">All Topics Mastered</p>
-                            <p className="text-[10px] sm:text-[11px] text-gray-400 mt-1">Great job! Keep it up.</p>
+                            <p className="text-xs sm:text-sm font-bold text-gray-600 dark:text-gray-300">{hasSkillData ? 'No Weak Topics Right Now' : 'No Progress Yet'}</p>
+                            <p className="text-[10px] sm:text-[11px] text-gray-400 mt-1">{hasSkillData ? 'Great job! Keep it up.' : 'Finish a lesson or quiz to see your focus areas.'}</p>
                         </Card>
                     )}
 

@@ -1,5 +1,5 @@
 
-import { Content, FunctionDeclaration, GenerateContentResponse } from "@google/genai";
+import type { Content, FunctionDeclaration, GenerateContentResponse } from '@google/genai';
 
 // Standardized response from any AI provider (Cloud or Local)
 export interface AiResponseStream {

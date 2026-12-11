@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Announcement, SchoolEvent, UiTrigger, Module, Course } from '../../types';
 import { MOCK_EVENTS } from '../../data/mockData';
+import { DEMO_MODE } from '../../core/config';
 import { api } from '../api';
 
 export type AppView =
@@ -78,7 +79,7 @@ export const useUiStore = create(
             activePreview: null,
 
             schoolAnnouncements: [],
-            schoolEvents: MOCK_EVENTS,
+            schoolEvents: DEMO_MODE ? MOCK_EVENTS : [],
 
             setOffline: (status) => set({ isOffline: status }),
             setTheme: (theme) => set({ theme }),

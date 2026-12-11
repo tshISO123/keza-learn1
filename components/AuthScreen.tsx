@@ -9,17 +9,21 @@ import { toast } from '../services/toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { z } from 'zod';
 import { MOCK_USERS } from '../data/mockData';
+import { DEMO_MODE } from '../core/config';
 
 // --- Validation Schemas ---
+// Outside demo mode, accounts are identified by email (matches the backend).
 const loginSchema = z.object({
-    username: z.string().min(3, "Email or Username is required"),
-    password: z.string().min(6, "Password must be at least 6 characters")
+    username: DEMO_MODE
+        ? z.string().min(3, "Email or demo username is required")
+        : z.string().email("Enter the email address you registered with"),
+    password: z.string().min(1, "Password is required")
 });
 
 const registerSchema = z.object({
     name: z.string().min(2, "Name must be at least 2 letters"),
-    username: z.string().min(3, "Username must be at least 3 letters"),
-    password: z.string().min(6, "Password must be at least 6 characters"),
+    username: z.string().email("Enter a valid email address"),
+    password: z.string().min(10, "Password must be at least 10 characters").max(128, "Password is too long"),
     role: z.nativeEnum(UserRole),
     grade: z.string().optional(),
     subject: z.string().optional(),
@@ -193,7 +197,7 @@ export const AuthScreen = () => {
         try {
             if (isLogin) {
                 const result = loginSchema.safeParse({ username, password });
-                if (!result.success) {
+                if (result.success === false) {
                     const formatted = result.error.errors.reduce((acc, curr) => ({ ...acc, [curr.path[0]]: curr.message }), {});
                     setErrors(formatted);
                     setIsLoading(false);
@@ -221,25 +225,21 @@ export const AuthScreen = () => {
                 
                 const result = registerSchema.safeParse(payload);
                 
-                if (!result.success) {
+                if (result.success === false) {
                     const formatted = result.error.errors.reduce((acc, curr) => ({ ...acc, [curr.path[0]]: curr.message }), {});
                     setErrors(formatted);
                     setIsLoading(false);
                     return;
                 }
 
-                const response = await register(payload);
+                const response = await register({ ...payload, email: payload.username });
                 if (response.success) {
-                    // DEMO FLOW: Automatically switch to login and pre-fill credentials
-                    // to prevent awkward fumbling during presentation.
-                    setTimeout(() => {
-                        setIsLoading(false);
-                        setIsLogin(true);
-                        setIsSuccess(false);
-                        setUsername(payload.username);
-                        setPassword(payload.password); // Auto-fill for convenience
-                    }, 1500);
-
+                    // Students and parents are signed in straight away. Staff accounts
+                    // wait for approval, so return to the sign-in form with a notice.
+                    toast.success("Account created", response.message);
+                    setIsLoading(false);
+                    setPassword('');
+                    setIsLogin(true);
                 } else {
                     toast.error("Registration Failed", response.message);
                     setIsLoading(false);
@@ -350,24 +350,31 @@ export const AuthScreen = () => {
                             )}
 
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Access ID / Email</label>
+                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Email</label>
                                 <div className="relative group">
                                     <Icons.User className="absolute left-4 top-3 text-slate-400 group-focus-within:text-orange-500 transition-colors" />
                                     <input 
+                                        id="auth-email"
+                                        aria-label="Email"
+                                        type={DEMO_MODE ? 'text' : 'email'}
+                                        autoComplete="username"
                                         value={username} onChange={e => setUsername(e.target.value)}
                                         className="w-full bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl pl-12 pr-4 py-3 outline-none focus:border-orange-400 dark:focus:border-orange-500 text-slate-900 dark:text-white transition-all font-bold placeholder-slate-300"
-                                        placeholder="Enter your ID"
+                                        placeholder="you@school.co.za"
                                     />
                                 </div>
                                 {errors.username && <p className="text-red-500 text-xs font-bold mt-1">{errors.username}</p>}
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Passkey</label>
+                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Password</label>
                                 <div className="relative group">
                                     <Icons.Lock className="absolute left-4 top-3 text-slate-400 group-focus-within:text-orange-500 transition-colors" />
                                     <input 
+                                        id="auth-password"
+                                        aria-label="Password"
                                         type="password"
+                                        autoComplete={isLogin ? 'current-password' : 'new-password'}
                                         value={password} onChange={e => setPassword(e.target.value)}
                                         className="w-full bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-xl pl-12 pr-4 py-3 outline-none focus:border-orange-400 dark:focus:border-orange-500 text-slate-900 dark:text-white transition-all font-bold placeholder-slate-300"
                                         placeholder="••••••••"
@@ -393,16 +400,16 @@ export const AuthScreen = () => {
                                 {isLogin ? "New here? Register Device" : "Already have an ID? Login"}
                             </button>
                             
-                            <button 
+                            {DEMO_MODE && <button 
                                 onClick={handleReset}
                                 className="text-[10px] font-black text-red-400 hover:text-red-600 transition-colors uppercase tracking-widest px-4 py-1"
                             >
                                 Reset Demo Data
-                            </button>
+                            </button>}
                         </div>
 
-                        {/* DEV: Mock Credentials Panel - Fully visible now due to scrollable container */}
-                        <div className="mt-6 pt-6 border-t border-slate-200 dark:border-white/10 pb-6">
+                        {/* Demo-mode only: shortcuts for the bundled mock users */}
+                        {DEMO_MODE && <div className="mt-6 pt-6 border-t border-slate-200 dark:border-white/10 pb-6">
                             <div className="flex items-center justify-center gap-2 mb-4 opacity-70">
                                 <Icons.Code className="text-xs text-indigo-500" />
                                 <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest text-center">Development Access Keys</p>
@@ -424,7 +431,7 @@ export const AuthScreen = () => {
                                 ))}
                             </div>
                             <p className="text-[9px] text-center text-gray-400 mt-2">Tap a user to auto-fill credentials.</p>
-                        </div>
+                        </div>}
                     </div>
                     
                 </div>
